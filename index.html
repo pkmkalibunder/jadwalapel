@@ -198,7 +198,7 @@
                             <i class="fa-solid fa-box-archive text-blue-600"></i> Arsip Jadwal Apel Tersimpan
                         </h2>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            Data dibaca dari Spreadsheet Penyimpanan ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Data Base Jadwal Apel</code> (Sheet: <strong>Jadwal Apel</strong>)
+                            Data dibaca dari Spreadsheet Penyimpanan ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Data Absen 1.4.2</code> (Sheet: <strong>Jadwal Apel</strong>)
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -304,10 +304,37 @@
             </div>
 
             <div class="p-6 space-y-4 text-sm">
-                <!-- Nama Instansi -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Instansi / Puskesmas</label>
-                    <input type="text" id="exportInstansi" value="UPTD PUSKESMAS KALIBUNDER" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                <!-- Preview / Pengaturan Kop Surat & Logo -->
+                <div class="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-emerald-800 uppercase flex items-center gap-1.5">
+                            <i class="fa-solid fa-building-columns"></i> Pengaturan Kop Surat &amp; Logo
+                        </span>
+                        <span id="kopStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Sinkron Pengaturan</span>
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <div class="w-12 h-12 rounded-lg border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                            <img id="previewLogoKop" src="" alt="Logo" class="w-full h-full object-contain hidden" crossorigin="anonymous" onerror="this.classList.add('hidden'); document.getElementById('previewLogoFallback').classList.remove('hidden');">
+                            <i id="previewLogoFallback" class="fa-solid fa-image text-slate-300 text-lg"></i>
+                        </div>
+                        <div class="flex-grow space-y-2">
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="block text-[11px] font-semibold text-slate-600 uppercase">Baris Kop Atas (Diatas Nama Puskesmas)</label>
+                                    <button type="button" onclick="addKopRow()" class="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded font-semibold transition">
+                                        <i class="fa-solid fa-plus mr-0.5"></i> Tambah Baris
+                                    </button>
+                                </div>
+                                <div id="dynamic-kop-container" class="space-y-1.5 max-h-36 overflow-y-auto pr-1"></div>
+                            </div>
+                            
+                        </div>
+                    </div>
+                    <!-- Live Preview Kop Surat -->
+                    <div class="mt-2 pt-2 border-t border-emerald-200/80">
+                        <div class="text-[10px] font-semibold text-slate-500 uppercase mb-1">Pratinjau Susunan Kop Surat:</div>
+                        <div id="kopSuratPreviewBox" class="bg-white rounded-lg border border-slate-200 p-2.5 overflow-x-auto"></div>
+                    </div>
                 </div>
 
                 <!-- Titimangsa (Tempat & Tanggal TTD) -->
@@ -501,8 +528,8 @@
 
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-auto">
-        Master Data ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Data Base Absen 1.4.2</code> | 
-        Penyimpanan Jadwal ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Databse Apel Terpisah</code>
+        Master Data ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Absensi 1.4.2</code> | 
+        Penyimpanan Jadwal ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Jadwal Apel</code>
     </footer>
 
     <script>
@@ -511,6 +538,7 @@
         // ==========================================
         const MASTER_SPREADSHEET_ID = '1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg';
         const STORAGE_SPREADSHEET_ID = '1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00';
+        const KOP_SPREADSHEET_ID = '18DbdUY8fUmS9x3eGE6N3ImNh531-dKUDOvvMxPkQNmQ';
         
         let exportContext = 'editor'; // 'editor' atau 'archive'
         let activeArchiveRows = [];   // Data baris arsip yang sedang dilihat di Tab Tersimpan
@@ -519,7 +547,11 @@
             users: [],            // { nip, password, nama, role, unit, tugasApel }
             jadwal: [],           // { nip, bulan, tahun, days: { 1: 'P', 2: 'S', ... } }
             savedJadwalApel: [],  // Data yang sudah tersimpan di sheet 'Jadwal Apel' (Storage ID)
-            webAppUrl: '',        // URL Web App tersimpan dari Sheet 'Config' di Storage ID
+            webAppUrl: '',        // URL Web App tersimpan dari Sheet 'links' di Storage ID
+            kopTambahan: '',      // Nilai mentah dari Sheet 'Pengaturan' (Key: KopTambahan)
+            dynamicKopText: [],   // Array objek baris kop [{ text, align, size, bold, italic, underline }]
+            logoUrl: '',          // Nilai dari Sheet 'Pengaturan' (Key: LogoURL)
+            logoBase64: null,     // Cache gambar logo dalam format DataURL untuk jsPDF
             shifts: {},           // { 'P': { kode, jamMasuk, jamPulang, keterangan, validApel } }
             jamApel: '07:30',
             jamApelMins: 450,
@@ -528,82 +560,106 @@
         };
 
         const NAMA_BULAN = [
-            "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+            '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
         ];
-        const NAMA_HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+        const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
         // ==========================================
-        // INISIALISASI SAAT HALAMAN DIMUAT
+        // INISIALISASI HALAMAN
         // ==========================================
         window.onload = function() {
             const now = new Date();
-            const selBulan = document.getElementById('selectBulan');
-            selBulan.value = now.getMonth() + 1;
-            selBulan.addEventListener('change', onPeriodChange);
+            document.getElementById('selectBulan').value = now.getMonth() + 1;
             document.getElementById('inputTahun').value = now.getFullYear();
-            
-            // Load cache sementara dari localStorage sebelum sinkronisasi sheet selesai
-            const cachedUrl = localStorage.getItem('apel_webapp_url') || '';
-            appData.webAppUrl = cachedUrl;
-            document.getElementById('inputWebAppUrl').value = cachedUrl;
 
-            // Set default titimangsa hari ini
             const tglStr = `${now.getDate()} ${NAMA_BULAN[now.getMonth() + 1]} ${now.getFullYear()}`;
             document.getElementById('exportTanggalTTD').value = tglStr;
+
+            document.getElementById('selectBulan').addEventListener('change', onPeriodChange);
+            document.getElementById('selectHariApel').addEventListener('change', () => {
+                if (appData.users.length > 0) generateSchedule(true);
+            });
 
             fetchAllSpreadsheetData();
         };
 
         function onPeriodChange() {
-            loadOrGenerateSchedule();
+            if (appData.users.length === 0) return;
+            const loadedFromSaved = loadFromSavedSchedule();
+            if (!loadedFromSaved) {
+                generateSchedule(false);
+            }
         }
 
         // ==========================================
-        // PENGAMBILAN DATA GOOGLE SPREADSHEET (GVIZ API)
+        // HELPER PARSING & WAKTU
+        // ==========================================
+        function timeToMinutes(timeStr) {
+            if (!timeStr) return null;
+            const clean = String(timeStr).trim().replace('.', ':');
+            const match = clean.match(/(\d{1,2}):(\d{1,2})/);
+            if (!match) return null;
+            return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+        }
+
+        function formatTimeDisplay(cell) {
+            if (!cell) return '-';
+            if (cell.f) {
+                const match = cell.f.match(/(\d{1,2}[:.]\d{2})/);
+                if (match) return match[1].replace('.', ':');
+                return cell.f;
+            }
+            if (typeof cell.v === 'string') {
+                const dateMatch = cell.v.match(/Date\(\d+,\d+,\d+,(\d+),(\d+)/);
+                if (dateMatch) {
+                    return `${String(dateMatch[1]).padStart(2, '0')}:${String(dateMatch[2]).padStart(2, '0')}`;
+                }
+                return cell.v.trim();
+            }
+            if (typeof cell.v === 'number') {
+                const totalMins = Math.round(cell.v * 24 * 60);
+                const h = Math.floor(totalMins / 60) % 24;
+                const m = totalMins % 60;
+                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+            }
+            return String(cell.v || '-');
+        }
+
+        function getCellValue(cell) {
+            if (!cell || cell.v === null || cell.v === undefined) return '';
+            if (typeof cell.v === 'string') return cell.v.trim();
+            return String(cell.v).trim();
+        }
+
+        function normalizeImageUrl(url) {
+            if (!url) return '';
+            const cleanUrl = url.trim();
+            const driveMatch = cleanUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || cleanUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+            if (cleanUrl.includes('drive.google.com') && driveMatch && driveMatch[1]) {
+                return `https://drive.google.com/uc?export=view&id=${driveMatch[1]}`;
+            }
+            return cleanUrl;
+        }
+
+        // ==========================================
+        // AMBIL DATA DARI GOOGLE SPREADSHEET (GVIZ API)
         // ==========================================
         async function fetchSheetData(sheetName, spreadsheetId = MASTER_SPREADSHEET_ID) {
             const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
             const response = await fetch(url);
-            if (!response.ok) throw new Error(`Gagal memuat sheet ${sheetName}`);
+            if (!response.ok) throw new Error(`Gagal mengakses sheet "${sheetName}" (HTTP ${response.status})`);
             const text = await response.text();
-            
-            // Ekstrak JSON dari pembungkus google.visualization.Query.setResponse(...)
-            const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);/);
-            if (!jsonMatch || !jsonMatch[1]) throw new Error(`Format data sheet ${sheetName} tidak valid`);
+            const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?/);
+            if (!jsonMatch || !jsonMatch[1]) {
+                throw new Error(`Format respons tidak valid pada sheet "${sheetName}". Pastikan sheet bersifat publik.`);
+            }
             const data = JSON.parse(jsonMatch[1]);
+            if (data.status === 'error') {
+                throw new Error(`Sheet "${sheetName}" tidak ditemukan atau error: ${data.errors?.[0]?.message || 'Unknown'}`);
+            }
             return data.table;
-        }
-
-        function getCellValue(cell) {
-            if (!cell) return '';
-            if (cell.f !== undefined && cell.f !== null) return String(cell.f).trim();
-            if (cell.v !== undefined && cell.v !== null) return String(cell.v).trim();
-            return '';
-        }
-
-        // Konversi format waktu (HH:mm atau Date(1899,11,30,7,30,0)) menjadi total menit dari 00:00
-        function parseTimeToMinutes(timeStr) {
-            if (!timeStr) return null;
-            const dateMatch = timeStr.match(/Date\(\d+,\d+,\d+,(\d+),(\d+)/);
-            if (dateMatch) {
-                return parseInt(dateMatch[1], 10) * 60 + parseInt(dateMatch[2], 10);
-            }
-            const clean = timeStr.replace('.', ':');
-            const parts = clean.split(':');
-            if (parts.length >= 2) {
-                const h = parseInt(parts[0], 10);
-                const m = parseInt(parts[1], 10);
-                if (!isNaN(h) && !isNaN(m)) return h * 60 + m;
-            }
-            return null;
-        }
-
-        function formatMinutesToHHMM(mins) {
-            if (mins === null || isNaN(mins)) return '-';
-            const h = Math.floor(mins / 60).toString().padStart(2, '0');
-            const m = (mins % 60).toString().padStart(2, '0');
-            return `${h}:${m}`;
         }
 
         async function fetchAllSpreadsheetData() {
@@ -612,11 +668,11 @@
             const statusDot = document.getElementById('statusDot');
             
             refreshIcon.classList.add('fa-spin');
-            statusText.textContent = 'Menyinkronkan data dari Google Sheets...';
+            statusText.textContent = 'Menyinkronkan data dari Spreadsheet...';
             statusDot.className = 'inline-block w-2 h-2 rounded-full bg-amber-300 animate-ping';
+            closeAlert();
 
             try {
-                // Ambil 4 sheet master dari MASTER_SPREADSHEET_ID secara paralel
                 const [settingsTable, shiftsTable, usersTable, jadwalTable] = await Promise.all([
                     fetchSheetData('Settings', MASTER_SPREADSHEET_ID),
                     fetchSheetData('Shifts', MASTER_SPREADSHEET_ID),
@@ -629,937 +685,634 @@
                 try {
                     savedApelTable = await fetchSheetData('Jadwal Apel', STORAGE_SPREADSHEET_ID);
                 } catch (e) {
-                    console.warn('Sheet "Jadwal Apel" di Spreadsheet Penyimpanan belum ditemukan atau kosong:', e.message);
+                    console.warn('Sheet "Jadwal Apel" di Spreadsheet Penyimpanan belum ada atau kosong:', e.message);
                 }
-                // Ambil sheet 'links' dari STORAGE_SPREADSHEET_ID untuk membaca URL Web App tersimpan
+
+                // Ambil sheet 'links' dari STORAGE_SPREADSHEET_ID untuk membaca URL Web App
                 try {
                     const linksTable = await fetchSheetData('links', STORAGE_SPREADSHEET_ID);
                     if (linksTable && linksTable.rows) {
                         linksTable.rows.forEach(row => {
-                            const k = getCellValue(row.c[0]).toUpperCase();
-                            const v = getCellValue(row.c[1]);
-                            if ((k === 'WEB_APP_URL' || v.includes('script.google.com')) && v) {
-                                const validUrl = v.includes('script.google.com') ? v : k;
-                                appData.webAppUrl = validUrl;
-                                localStorage.setItem('apel_webapp_url', validUrl);
-                                document.getElementById('inputWebAppUrl').value = validUrl;
-                                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>links</strong>.';
+                            const keyName = getCellValue(row.c[0]);
+                            const urlVal = getCellValue(row.c[1]);
+                            if ((keyName === 'WEB_APP_URL' || urlVal.startsWith('https://script.google.com/')) && urlVal) {
+                                appData.webAppUrl = urlVal;
                             }
                         });
                     }
                 } catch (e) {
-                    console.warn('Sheet "links" di Spreadsheet Penyimpanan belum ada (akan dibuat otomatis saat URL disimpan):', e.message);
+                    console.warn('Sheet "links" di Spreadsheet Penyimpanan belum ada atau kosong:', e.message);
                 }
 
-                // 1. PARSE SETTINGS (Kunci: Jam Apel, Hari Apel)
-                let jamApelRaw = '07:30';
-                let hariApelRaw = '';
-                settingsTable.rows.forEach(row => {
-                    const key = getCellValue(row.c[0]).toLowerCase();
-                    const val = getCellValue(row.c[1]);
-                    if (key.includes('jam apel') && val) {
-                        jamApelRaw = val;
+                // Ambil sheet 'Pengaturan' dari KOP_SPREADSHEET_ID untuk KopTambahan & LogoURL
+                try {
+                    const kopTable = await fetchSheetData('Pengaturan', KOP_SPREADSHEET_ID);
+                    if (kopTable && kopTable.rows) {
+                        kopTable.rows.forEach(row => {
+                            const keyRaw = getCellValue(row.c[0]);
+                            const valRaw = getCellValue(row.c[1]);
+                            const keyLower = keyRaw.toLowerCase().replace(/\s+/g, '');
+                            
+                            if (keyLower === 'koptambahan' && valRaw) {
+                                appData.kopTambahan = valRaw;
+                                parseKopTambahanToDynamicRows(valRaw);
+                            }
+                            if (keyLower === 'logourl' && valRaw) {
+                                appData.logoUrl = valRaw;
+                                preloadKopLogo(valRaw);
+                            }
+                            if ((keyLower === 'namainstansi' || keyLower === 'instansi' || keyLower === 'koputama') && valRaw) {
+                                document.getElementById('exportInstansi').value = valRaw;
+                            }
+                        });
+                        renderDynamicKop();
+                        document.getElementById('kopStatusBadge').textContent = 'Kop & Logo Aktif';
                     }
-                    if (key.includes('hari apel') && val) {
-                        hariApelRaw = val;
-                    }
-                });
+                } catch (e) {
+                    console.warn('Gagal memuat sheet "Pengaturan" untuk Kop Surat:', e.message);
+                    renderDynamicKop();
+                    document.getElementById('kopStatusBadge').textContent = 'Kop Default';
+                }
 
-                const jamApelMins = parseTimeToMinutes(jamApelRaw) ?? (7 * 60 + 30);
-                appData.jamApel = formatMinutesToHHMM(jamApelMins);
-                appData.jamApelMins = jamApelMins;
-                document.getElementById('displayJamApel').textContent = appData.jamApel;
-                document.getElementById('refJamApel').textContent = appData.jamApel;
-
-                // Terapkan pengaturan 'Hari Apel' dari sheet Settings
-                appData.hariApelSetting = hariApelRaw;
-                document.getElementById('displayHariApel').textContent = hariApelRaw || 'Semua Hari (Default)';
-                applyHariApelSettingToDropdown(hariApelRaw);
-
-                // 2. PARSE SHIFTS (Header: Kode, Jam Masuk, Toleransi Datang, Jam Pulang, Toleransi Pulang, Lintas Hari, Keterangan)
-                appData.shifts = {};
-                shiftsTable.rows.forEach(row => {
-                    const kode = getCellValue(row.c[0]);
-                    if (!kode || kode.toLowerCase() === 'kode') return;
-                    
-                    const jamMasukRaw = getCellValue(row.c[1]);
-                    const jamPulangRaw = getCellValue(row.c[3]);
-                    const keterangan = getCellValue(row.c[6]);
-
-                    const masukMins = parseTimeToMinutes(jamMasukRaw);
-                    const pulangMins = parseTimeToMinutes(jamPulangRaw);
-                    
-                    // Syarat: Jam masuk kurang dari jam apel
-                    const isValidForApel = (masukMins !== null) && (masukMins < jamApelMins);
-
-                    appData.shifts[kode.toUpperCase()] = {
-                        kode: kode,
-                        jamMasuk: masukMins !== null ? formatMinutesToHHMM(masukMins) : jamMasukRaw,
-                        masukMins: masukMins,
-                        jamPulang: pulangMins !== null ? formatMinutesToHHMM(pulangMins) : jamPulangRaw,
-                        keterangan: keterangan,
-                        validApel: isValidForApel
-                    };
-                });
-
-                // 3. PARSE USERS (Header: NIP, Password, Nama, Role, Unit, Tugas Apel)
-                appData.users = [];
-                usersTable.rows.forEach(row => {
-                    const nip = getCellValue(row.c[0]);
-                    const nama = getCellValue(row.c[2]);
-                    if (!nip || nip.toLowerCase() === 'nip' || !nama) return;
-
-                    appData.users.push({
-                        nip: nip,
-                        password: getCellValue(row.c[1]),
-                        nama: nama,
-                        role: getCellValue(row.c[3]),
-                        unit: getCellValue(row.c[4]),
-                        tugasApel: getCellValue(row.c[5])
-                    });
-                });
-
-                // 4. PARSE JADWAL (Header: NIP, Bulan, Tahun, 1..31)
-                appData.jadwal = [];
-                jadwalTable.rows.forEach(row => {
-                    const nip = getCellValue(row.c[0]);
-                    const bulanRaw = getCellValue(row.c[1]);
-                    const tahunRaw = getCellValue(row.c[2]);
-                    if (!nip || nip.toLowerCase() === 'nip') return;
-
-                    let bulanNum = parseInt(bulanRaw, 10);
-                    if (isNaN(bulanNum)) {
-                        const idx = NAMA_BULAN.findIndex(b => b.toLowerCase() === bulanRaw.toLowerCase());
-                        bulanNum = idx > 0 ? idx : 0;
-                    }
-
-                    const days = {};
-                    for (let d = 1; d <= 31; d++) {
-                        const colIdx = d + 2; // Tanggal 1 ada di indeks 3 (Kolom D)
-                        const shiftVal = getCellValue(row.c[colIdx]);
-                        if (shiftVal !== '') {
-                            days[d] = shiftVal;
+                // 1. Parse Settings (Jam Apel & Hari Apel)
+                let jamApelFound = '07:30';
+                let hariApelFound = '';
+                if (settingsTable && settingsTable.rows) {
+                    settingsTable.rows.forEach(row => {
+                        const key = getCellValue(row.c[0]).toLowerCase();
+                        if (key === 'jam apel' || key.includes('jam apel')) {
+                            const formatted = formatTimeDisplay(row.c[1]);
+                            if (formatted && formatted !== '-') jamApelFound = formatted;
                         }
-                    }
-
-                    appData.jadwal.push({
-                        nip: nip,
-                        bulan: bulanNum,
-                        tahun: parseInt(tahunRaw, 10),
-                        days: days
+                        if (key === 'hari apel' || key.includes('hari apel')) {
+                            hariApelFound = getCellValue(row.c[1]);
+                        }
                     });
-                });
+                }
+                appData.jamApel = jamApelFound;
+                appData.jamApelMins = timeToMinutes(jamApelFound) ?? 450;
+                appData.hariApelSetting = hariApelFound;
 
-                // 5. PARSE SHEET 'JADWAL APEL' (Data tersimpan)
-                // Header: Bulan (0), Tahun (1), Tanggal (2), Hari (3), Pembina Apel (4), Pemimpin Apel (5), Keterangan (6)
+                document.getElementById('displayJamApel').textContent = `${appData.jamApel} WIB`;
+                document.getElementById('refJamApel').textContent = `${appData.jamApel} WIB`;
+                document.getElementById('displayHariApel').textContent = hariApelFound || 'Default (Semua Hari)';
+                applyHariApelSettingToDropdown(hariApelFound);
+
+                // 2. Parse Shifts
+                appData.shifts = {};
+                if (shiftsTable && shiftsTable.rows) {
+                    shiftsTable.rows.forEach(row => {
+                        const kode = getCellValue(row.c[0]);
+                        if (!kode || kode.toLowerCase() === 'kode') return;
+                        const jamMasukStr = formatTimeDisplay(row.c[1]);
+                        const jamPulangStr = formatTimeDisplay(row.c[3]);
+                        const keterangan = getCellValue(row.c[6]);
+                        const masukMins = timeToMinutes(jamMasukStr);
+                        const isValid = (masukMins !== null) && (masukMins < appData.jamApelMins);
+
+                        appData.shifts[kode] = {
+                            kode,
+                            jamMasuk: jamMasukStr,
+                            jamPulang: jamPulangStr,
+                            keterangan,
+                            masukMins,
+                            validApel: isValid
+                        };
+                    });
+                }
+
+                // 3. Parse Users
+                appData.users = [];
+                if (usersTable && usersTable.rows) {
+                    usersTable.rows.forEach(row => {
+                        const nip = getCellValue(row.c[0]);
+                        if (!nip || nip.toLowerCase() === 'nip') return;
+                        const password = getCellValue(row.c[1]);
+                        const nama = getCellValue(row.c[2]);
+                        const role = getCellValue(row.c[3]);
+                        const unit = getCellValue(row.c[4]);
+                        const tugasApel = getCellValue(row.c[5]);
+
+                        appData.users.push({ nip, password, nama, role, unit, tugasApel });
+                    });
+                }
+
+                // 4. Parse Jadwal Shift
+                appData.jadwal = [];
+                if (jadwalTable && jadwalTable.rows) {
+                    jadwalTable.rows.forEach(row => {
+                        const nip = getCellValue(row.c[0]);
+                        if (!nip || nip.toLowerCase() === 'nip') return;
+                        const bulan = parseInt(getCellValue(row.c[1]), 10);
+                        const tahun = parseInt(getCellValue(row.c[2]), 10);
+                        const days = {};
+                        for (let d = 1; d <= 31; d++) {
+                            const colIdx = 2 + d;
+                            const val = getCellValue(row.c[colIdx]);
+                            if (val) days[d] = val;
+                        }
+                        appData.jadwal.push({ nip, bulan, tahun, days });
+                    });
+                }
+
+                // 5. Parse Jadwal Apel Tersimpan
                 appData.savedJadwalApel = [];
                 if (savedApelTable && savedApelTable.rows) {
                     savedApelTable.rows.forEach(row => {
                         const bRaw = getCellValue(row.c[0]);
-                        const tRaw = getCellValue(row.c[1]);
-                        const tglRaw = getCellValue(row.c[2]);
                         if (!bRaw || bRaw.toLowerCase() === 'bulan') return;
+                        const bulanNum = parseInt(bRaw, 10) || (NAMA_BULAN.findIndex(m => m.toLowerCase() === bRaw.toLowerCase()));
+                        const tahunNum = parseInt(getCellValue(row.c[1]), 10);
+                        const tanggalNum = parseInt(getCellValue(row.c[2]), 10);
+                        const hariStr = getCellValue(row.c[3]);
+                        const pembinaStr = getCellValue(row.c[4]);
+                        const pemimpinStr = getCellValue(row.c[5]);
+                        const ketStr = getCellValue(row.c[6]);
 
-                        let bNum = parseInt(bRaw, 10);
-                        if (isNaN(bNum)) {
-                            const idx = NAMA_BULAN.findIndex(b => b.toLowerCase() === bRaw.toLowerCase());
-                            bNum = idx > 0 ? idx : 0;
+                        if (bulanNum && tahunNum && tanggalNum) {
+                            appData.savedJadwalApel.push({
+                                bulan: bulanNum,
+                                tahun: tahunNum,
+                                tanggal: tanggalNum,
+                                hari: hariStr,
+                                pembina: pembinaStr,
+                                pemimpin: pemimpinStr,
+                                keterangan: ketStr
+                            });
                         }
-
-                        appData.savedJadwalApel.push({
-                            bulan: bNum,
-                            tahun: parseInt(tRaw, 10),
-                            tanggal: parseInt(tglRaw, 10),
-                            hari: getCellValue(row.c[3]),
-                            pembinaNama: getCellValue(row.c[4]),
-                            pemimpinNama: getCellValue(row.c[5]),
-                            keterangan: getCellValue(row.c[6])
-                        });
                     });
                 }
-                // Update UI, Arsip Tersimpan & Dropdown TTD
-                updateReferenceTables();
+
                 updateSavedArchiveDropdown();
+                updateReferenceTables();
                 populateTTDDropdowns();
-                
-                statusText.textContent = `Terhubung (${appData.users.length} Pegawai dimuat)`;
+
+                statusText.textContent = `Terhubung (${appData.users.length} Pegawai, ${Object.keys(appData.shifts).length} Shift)`;
                 statusDot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-300';
-                
-                // Cek apakah sudah ada jadwal tersimpan untuk bulan/tahun ini, jika tidak generate baru
-                loadOrGenerateSchedule();
+
+                const loadedFromSaved = loadFromSavedSchedule();
+                if (!loadedFromSaved) {
+                    generateSchedule(false);
+                }
 
             } catch (error) {
                 console.error(error);
                 statusText.textContent = 'Gagal terhubung ke Spreadsheet';
-                statusDot.className = 'inline-block w-2 h-2 rounded-full bg-rose-500';
-                showAlert('error', `<strong>Gagal Memuat Data:</strong> ${error.message}. Pastikan Spreadsheet disetel ke <em>"Siapa saja yang memiliki link dapat melihat"</em>.`);
+                statusDot.className = 'inline-block w-2 h-2 rounded-full bg-rose-400';
+                showAlert('error', `<strong>Gagal Memuat Data Spreadsheet:</strong> ${error.message}. Pastikan akses Spreadsheet diatur ke <em>"Siapa saja yang memiliki link dapat melihat"</em>.`);
             } finally {
                 refreshIcon.classList.remove('fa-spin');
             }
         }
 
-        // Mencocokkan nilai kunci 'Hari Apel' dari sheet Settings ke dropdown UI & aturan filter
         function applyHariApelSettingToDropdown(settingVal) {
-            const sel = document.getElementById('selectHariApel');
+            const select = document.getElementById('selectHariApel');
             if (!settingVal) return;
-            const lower = settingVal.toLowerCase();
-            
-            if (lower.includes('senin') && lower.includes('sabtu')) {
-                sel.value = 'senin-sabtu';
-            } else if (lower.includes('senin') && lower.includes('jumat')) {
-                sel.value = 'senin-jumat';
-            } else if (lower.includes('senin') && lower.includes('kamis')) {
-                sel.value = 'senin-kamis';
-            } else if (lower === 'senin' || lower.includes('hanya senin')) {
-                sel.value = 'senin';
-            } else if (lower.includes('semua') || lower.includes('setiap')) {
-                sel.value = 'all';
-            }
+            const norm = settingVal.toLowerCase().trim();
+            if (norm.includes('senin') && norm.includes('kamis')) select.value = 'senin-kamis';
+            else if (norm.includes('senin') && norm.includes('jumat')) select.value = 'senin-jumat';
+            else if (norm.includes('senin') && norm.includes('sabtu')) select.value = 'senin-sabtu';
+            else if (norm === 'senin' || norm === 'hanya senin') select.value = 'senin';
+            else if (norm.includes('semua') || norm === 'all') select.value = 'all';
         }
 
-        // Mengecek apakah hari tertentu merupakan hari pelaksanaan apel
-        function isHariPelaksanaanApel(dayOfWeek, namaHari, filterMode) {
-            if (appData.hariApelSetting && appData.hariApelSetting.includes(',')) {
-                const allowedDays = appData.hariApelSetting.toLowerCase().split(',').map(s => s.trim());
-                return allowedDays.includes(namaHari.toLowerCase());
-            }
-
-            if (filterMode === 'senin-sabtu') return dayOfWeek !== 0; // Kecuali Minggu
-            if (filterMode === 'senin-jumat') return dayOfWeek >= 1 && dayOfWeek <= 5; // Kecuali Sabtu & Minggu
-            if (filterMode === 'senin-kamis') return dayOfWeek >= 1 && dayOfWeek <= 4;
-            if (filterMode === 'senin') return dayOfWeek === 1;
-            return true; // 'all'
-        }
-
-        // ==========================================
-        // LOGIKA UTAMA: MUAT TERSIMPAN ATAU GENERATE BARU
-        // ==========================================
-        function loadOrGenerateSchedule() {
-            const bulan = parseInt(document.getElementById('selectBulan').value, 10);
-            const tahun = parseInt(document.getElementById('inputTahun').value, 10);
-
-            const existingSaved = appData.savedJadwalApel.filter(s => s.bulan === bulan && s.tahun === tahun);
-            if (existingSaved.length > 0) {
-                loadFromSavedSchedule(bulan, tahun, existingSaved);
-            } else {
-                generateSchedule(false);
-            }
-        }
-
-        // Memuat jadwal yang sudah disimpan dari sheet 'Jadwal Apel'
-        function loadFromSavedSchedule(bulan, tahun, savedRows) {
-            closeAlert();
-            const daysInMonth = new Date(tahun, bulan, 0).getDate();
-            const jadwalBulanIni = appData.jadwal.filter(j => j.bulan === bulan && j.tahun === tahun);
-            const jadwalMap = {};
-            jadwalBulanIni.forEach(j => { jadwalMap[j.nip] = j.days; });
-
-            const kandidatPembina = appData.users.filter(u => u.tugasApel.toLowerCase().includes('pembina'));
-            const kandidatPemimpin = appData.users.filter(u => u.tugasApel.toLowerCase().includes('pemimpin'));
-
-            document.getElementById('countPembina').textContent = `${kandidatPembina.length} Pegawai`;
-            document.getElementById('countPemimpin').textContent = `${kandidatPemimpin.length} Pegawai`;
-
-            const result = [];
-            for (let tgl = 1; tgl <= daysInMonth; tgl++) {
-                const dateObj = new Date(tahun, bulan - 1, tgl);
-                const namaHari = NAMA_HARI[dateObj.getDay()];
-                const savedItem = savedRows.find(r => r.tanggal === tgl);
-
-                const eligiblePembina = getEligibleCandidatesForDate(kandidatPembina, jadwalMap, tgl);
-                const eligiblePemimpin = getEligibleCandidatesForDate(kandidatPemimpin, jadwalMap, tgl);
-
-                let selectedPembina = null;
-                let selectedPemimpin = null;
-                let isLibur = false;
-
-                if (savedItem) {
-                    const pName = savedItem.pembinaNama;
-                    const lName = savedItem.pemimpinNama;
-                    
-                    // Aturan: Jika Pembina Apel kosong, maka Pemimpin otomatis kosong dan berstatus Libur
-                    if (!pName || pName === '-' || pName.toLowerCase() === 'libur') {
-                        isLibur = true;
-                        selectedPembina = null;
-                        selectedPemimpin = null;
-                    } else {
-                        selectedPembina = eligiblePembina.find(u => u.nama === pName) || 
-                                          appData.users.find(u => u.nama === pName) || 
-                                          { nip: '', nama: pName, unit: '', shiftCode: '-', shiftMasuk: '-' };
-                        
-                        if (lName && lName !== '-' && lName.toLowerCase() !== 'libur') {
-                            selectedPemimpin = eligiblePemimpin.find(u => u.nama === lName) || 
-                                               appData.users.find(u => u.nama === lName) || 
-                                               { nip: '', nama: lName, unit: '', shiftCode: '-', shiftMasuk: '-' };
-                        }
-                    }
-                } else {
-                    isLibur = true;
-                }
-
-                result.push({
-                    tanggal: tgl,
-                    bulan: bulan,
-                    bulanNama: NAMA_BULAN[bulan],
-                    tahun: tahun,
-                    hari: namaHari,
-                    tanggalLengkap: `${namaHari}, ${tgl} ${NAMA_BULAN[bulan]} ${tahun}`,
-                    isHariApel: !isLibur,
-                    isLibur: isLibur,
-                    pembina: selectedPembina,
-                    pemimpin: selectedPemimpin,
-                    eligiblePembinaList: eligiblePembina,
-                    eligiblePemimpinList: eligiblePemimpin
-                });
-            }
-
-            appData.generatedSchedule = result;
-            const badge = document.getElementById('scheduleSourceBadge');
-            badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-100 text-blue-800 border border-blue-200';
-            badge.innerHTML = '<i class="fa-solid fa-database mr-1"></i> Sumber: Tersimpan di Sheet "Jadwal Apel"';
-            renderScheduleTable();
-        }
-
-        // Helper mendapatkan kandidat yang hadir & shift masuk < jam apel pada tanggal tertentu
-        function getEligibleCandidatesForDate(candidates, jadwalMap, tgl) {
-            return candidates.filter(user => {
-                const userDays = jadwalMap[user.nip];
-                if (!userDays) return false;
-                const shiftCode = userDays[tgl];
-                if (!shiftCode) return false;
-
-                const shiftInfo = appData.shifts[shiftCode.toUpperCase()];
-                if (!shiftInfo) return false;
-                return shiftInfo.validApel;
-            }).map(user => {
-                const shiftCode = jadwalMap[user.nip][tgl];
-                const shiftInfo = appData.shifts[shiftCode.toUpperCase()];
-                return {
-                    ...user,
-                    shiftCode: shiftCode,
-                    shiftMasuk: shiftInfo.jamMasuk
-                };
-            });
-        }
-
-        // Generate jadwal baru berdasarkan data master
-        function generateSchedule(isManualTrigger = false) {
-            closeAlert();
-            const bulan = parseInt(document.getElementById('selectBulan').value, 10);
-            const tahun = parseInt(document.getElementById('inputTahun').value, 10);
+        function isHariPelaksanaanApel(dayOfWeek) {
             const filterHari = document.getElementById('selectHariApel').value;
+            if (filterHari === 'senin-sabtu' && dayOfWeek === 0) return false;
+            if (filterHari === 'senin-jumat' && (dayOfWeek === 0 || dayOfWeek === 6)) return false;
+            if (filterHari === 'senin-kamis' && (dayOfWeek === 0 || dayOfWeek === 5 || dayOfWeek === 6)) return false;
+            if (filterHari === 'senin' && dayOfWeek !== 1) return false;
+            return true;
+        }
 
-            const jadwalBulanIni = appData.jadwal.filter(j => j.bulan === bulan && j.tahun === tahun);
-            const jadwalMap = {};
-            jadwalBulanIni.forEach(j => {
-                jadwalMap[j.nip] = j.days;
+        function getEligibleCandidatesForDate(bulan, tahun, day) {
+            const monthSchedules = appData.jadwal.filter(j => j.bulan === bulan && j.tahun === tahun);
+            const shiftByNip = {};
+            monthSchedules.forEach(item => {
+                if (item.days[day]) shiftByNip[item.nip] = item.days[day];
             });
 
-            const kandidatPembina = appData.users.filter(u => u.tugasApel.toLowerCase().includes('pembina'));
-            const kandidatPemimpin = appData.users.filter(u => u.tugasApel.toLowerCase().includes('pemimpin'));
+            const validPembina = [];
+            const validPemimpin = [];
 
-            document.getElementById('countPembina').textContent = `${kandidatPembina.length} Pegawai`;
-            document.getElementById('countPemimpin').textContent = `${kandidatPemimpin.length} Pegawai`;
+            appData.users.forEach(user => {
+                const shiftCode = shiftByNip[user.nip];
+                if (!shiftCode) return;
 
-            // Jika tidak ditemukan data jadwal shift pada sheet Jadwal untuk bulan dan tahun yang dipilih
-            if (jadwalBulanIni.length === 0) {
-                appData.generatedSchedule = [];
-                const badge = document.getElementById('scheduleSourceBadge');
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-100 text-rose-800 border border-rose-200';
-                badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Jadwal Shift Kosong';
-                
-                showAlert('warning', `Belum ada Jadwal Shift Tersedia pada Shift Absensi untuk bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong>. Hubungi Admin Untuk Membuat Jadwal.`);
-                renderScheduleTable(true);
-                return;
-            }
+                const shiftInfo = appData.shifts[shiftCode];
+                const isEligibleTime = shiftInfo ? shiftInfo.validApel : false;
+                if (!isEligibleTime) return;
+
+                const tugasLower = (user.tugasApel || '').toLowerCase();
+                if (tugasLower.includes('pembina')) validPembina.push(user);
+                if (tugasLower.includes('pemimpin')) validPemimpin.push(user);
+            });
+
+            return { validPembina, validPemimpin };
+        }
+
+        // ==========================================
+        // MEMBACA ULANG JADWAL YANG SUDAH DISIMPAN
+        // ==========================================
+        function loadFromSavedSchedule() {
+            const bulan = parseInt(document.getElementById('selectBulan').value, 10);
+            const tahun = parseInt(document.getElementById('inputTahun').value, 10);
+            const savedRows = appData.savedJadwalApel.filter(r => r.bulan === bulan && r.tahun === tahun);
+
+            if (savedRows.length === 0) return false;
 
             const daysInMonth = new Date(tahun, bulan, 0).getDate();
-            const result = [];
+            const scheduleRows = [];
 
-            // =========================================================================
-            // ALGORITMA PEMERATAAN LINTAS BULAN & PENGACAKAN ANTI-ABJAD
-            // 1. Hitung riwayat tugas dari arsip 'Jadwal Apel' tersimpan (bulan-bulan lain)
-            //    agar pegawai yang belum kebagian bulan lalu diprioritaskan bulan ini.
-            // =========================================================================
-            const historicalDutyCount = {};
-            const currentMonthDutyCount = {};
-            const lastAssignedDay = {};
-            const randomSeedWeight = {};
-
-            appData.users.forEach(u => {
-                historicalDutyCount[u.nip] = 0;
-                currentMonthDutyCount[u.nip] = 0;
-                lastAssignedDay[u.nip] = -10;
-                // Bobot acak unik per pegawai agar tidak pernah urut abjad
-                randomSeedWeight[u.nip] = Math.random();
-            });
-
-            // Hitung frekuensi bertugas dari sheet 'Jadwal Apel' tersimpan (kecuali periode yang sedang di-generate)
-            appData.savedJadwalApel.forEach(saved => {
-                if (saved.bulan === bulan && saved.tahun === tahun) return;
-                if (saved.pembinaNama && saved.pembinaNama !== '-' && saved.pembinaNama.toLowerCase() !== 'libur') {
-                    const uPembina = appData.users.find(u => u.nama.trim().toLowerCase() === saved.pembinaNama.trim().toLowerCase());
-                    if (uPembina) historicalDutyCount[uPembina.nip]++;
-                }
-                if (saved.pemimpinNama && saved.pemimpinNama !== '-' && saved.pemimpinNama.toLowerCase() !== 'libur') {
-                    const uPemimpin = appData.users.find(u => u.nama.trim().toLowerCase() === saved.pemimpinNama.trim().toLowerCase());
-                    if (uPemimpin) historicalDutyCount[uPemimpin.nip]++;
-                }
-            });
-
-            // Fungsi pengacak array (Fisher-Yates Shuffle)
-            function shuffleArray(arr) {
-                const copy = [...arr];
-                for (let i = copy.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [copy[i], copy[j]] = [copy[j], copy[i]];
-                }
-                return copy;
-            }
-
-            // Fungsi pemilih kandidat terbaik:
-            // Prioritas 1: Jumlah tugas bulan ini paling sedikit (agar semua kebagian dulu)
-            // Prioritas 2: Jumlah tugas historis (bulan-bulan sebelumnya) paling sedikit (rekomendasi yang belum kebagian)
-            // Prioritas 3: Hindari bertugas di hari berurutan jika ada pilihan lain
-            // Prioritas 4: Acak murni (bukan abjad!)
-            function pickBestCandidate(candidates, currentDay) {
-                if (!candidates || candidates.length === 0) return null;
-                const shuffled = shuffleArray(candidates);
-                shuffled.sort((a, b) => {
-                    // 1. Pemerataan dalam bulan berjalan
-                    const curDiff = currentMonthDutyCount[a.nip] - currentMonthDutyCount[b.nip];
-                    if (curDiff !== 0) return curDiff;
-
-                    // 2. Pemerataan lintas bulan (yang belum kebagian bulan lalu naik ke atas)
-                    const histDiff = historicalDutyCount[a.nip] - historicalDutyCount[b.nip];
-                    if (histDiff !== 0) return histDiff;
-
-                    // 3. Hindari jarak hari terlalu berdekatan (minimal selisih 2 hari jika memungkinkan)
-                    const aTooClose = (currentDay - lastAssignedDay[a.nip]) <= 2 ? 1 : 0;
-                    const bTooClose = (currentDay - lastAssignedDay[b.nip]) <= 2 ? 1 : 0;
-                    if (aTooClose !== bTooClose) return aTooClose - bTooClose;
-
-                    // 4. Acak dinamis (menggantikan urutan abjad)
-                    return (Math.random() - 0.5) + (randomSeedWeight[a.nip] - randomSeedWeight[b.nip]) * 0.2;
-                });
-                return shuffled[0];
-            }
-
-            for (let tgl = 1; tgl <= daysInMonth; tgl++) {
-                const dateObj = new Date(tahun, bulan - 1, tgl);
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateObj = new Date(tahun, bulan - 1, day);
                 const dayOfWeek = dateObj.getDay();
                 const namaHari = NAMA_HARI[dayOfWeek];
+                const tanggalFormatted = `${String(day).padStart(2, '0')} ${NAMA_BULAN[bulan]} ${tahun}`;
 
-                // Cek apakah hari ini termasuk hari pelaksanaan apel
-                const isHariApel = isHariPelaksanaanApel(dayOfWeek, namaHari, filterHari);
+                const { validPembina, validPemimpin } = getEligibleCandidatesForDate(bulan, tahun, day);
+                const savedItem = savedRows.find(r => r.tanggal === day);
 
-                const eligiblePembina = getEligibleCandidatesForDate(kandidatPembina, jadwalMap, tgl);
-                const eligiblePemimpin = getEligibleCandidatesForDate(kandidatPemimpin, jadwalMap, tgl);
+                let pembinaNama = savedItem ? (savedItem.pembina || '') : '';
+                let pemimpinNama = savedItem ? (savedItem.pemimpin || '') : '';
 
-                let selectedPembina = null;
-                let selectedPemimpin = null;
+                if (pembinaNama.toLowerCase() === 'libur' || pembinaNama === '-') pembinaNama = '';
+                if (pemimpinNama.toLowerCase() === 'libur' || pemimpinNama === '-') pemimpinNama = '';
 
-                // Hanya tugaskan jika merupakan Hari Pelaksanaan Apel
-                if (isHariApel) {
-                    if (eligiblePembina.length > 0) {
-                        selectedPembina = pickBestCandidate(eligiblePembina, tgl);
-                        if (selectedPembina) {
-                            currentMonthDutyCount[selectedPembina.nip]++;
-                            lastAssignedDay[selectedPembina.nip] = tgl;
-                        }
-                    }
-
-                    // Syarat: Hanya tugaskan Pemimpin jika Pembina Apel tersedia (tidak kosong)
-                    if (selectedPembina) {
-                        const filteredPemimpin = eligiblePemimpin.filter(p => p.nip !== selectedPembina.nip);
-                        if (filteredPemimpin.length > 0) {
-                            selectedPemimpin = pickBestCandidate(filteredPemimpin, tgl);
-                            if (selectedPemimpin) {
-                                currentMonthDutyCount[selectedPemimpin.nip]++;
-                                lastAssignedDay[selectedPemimpin.nip] = tgl;
-                            }
-                        }
-                    }
+                const isApelDay = isHariPelaksanaanApel(dayOfWeek);
+                if (!isApelDay || !pembinaNama) {
+                    pembinaNama = '';
+                    pemimpinNama = '';
                 }
 
-                // Jika bukan hari apel ATAU Pembina Apel kosong, maka Pemimpin kosong & statusnya Libur
-                const isLibur = !isHariApel || !selectedPembina;
-                if (isLibur) {
-                    selectedPembina = null;
-                    selectedPemimpin = null;
-                }
+                const isLibur = !pembinaNama;
 
-                result.push({
-                    tanggal: tgl,
-                    bulan: bulan,
-                    bulanNama: NAMA_BULAN[bulan],
-                    tahun: tahun,
+                scheduleRows.push({
+                    tanggal: day,
+                    tanggalFormatted,
                     hari: namaHari,
-                    tanggalLengkap: `${namaHari}, ${tgl} ${NAMA_BULAN[bulan]} ${tahun}`,
-                    isHariApel: isHariApel,
-                    isLibur: isLibur,
-                    pembina: selectedPembina,
-                    pemimpin: selectedPemimpin,
-                    eligiblePembinaList: eligiblePembina,
-                    eligiblePemimpinList: eligiblePemimpin
+                    bulan,
+                    tahun,
+                    isApelDay,
+                    isLibur,
+                    pembinaNama,
+                    pemimpinNama,
+                    validPembina,
+                    validPemimpin
                 });
             }
 
-            // Cek siapa saja pegawai terdaftar yang belum kebagian jadwal bulan ini (misal karena shift tidak cocok / hari libur)
-            // untuk direkomendasikan pada bulan berikutnya
-            const unscheduledPembina = kandidatPembina.filter(u => currentMonthDutyCount[u.nip] === 0).map(u => u.nama);
-            const unscheduledPemimpin = kandidatPemimpin.filter(u => currentMonthDutyCount[u.nip] === 0).map(u => u.nama);
-
-            appData.generatedSchedule = result;
-            const badge = document.getElementById('scheduleSourceBadge');
-            badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200';
-            badge.innerHTML = '<i class="fa-solid fa-shuffle mr-1"></i> Sumber: Acak Merata Lintas Bulan (Belum Disimpan)';
-            
-            if (isManualTrigger || unscheduledPembina.length > 0 || unscheduledPemimpin.length > 0) {
-                let infoText = 'Jadwal acak merata berhasil dibuat.';
-                if (unscheduledPembina.length > 0 || unscheduledPemimpin.length > 0) {
-                    const sisaList = [...unscheduledPembina, ...unscheduledPemimpin];
-                    infoText += ` <strong>Rekomendasi prioritas bulan depan</strong> (belum terjadwal bulan ini): <em>${sisaList.join(', ')}</em>.`;
-                }
-                showAlert('success', infoText);
-            }
+            appData.generatedSchedule = scheduleRows;
             renderScheduleTable();
+
+            document.getElementById('tableTitle').textContent = `Jadwal Petugas Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
+            document.getElementById('totalHariBadge').textContent = `${daysInMonth} Hari Kalender`;
+            document.getElementById('scheduleSourceBadge').textContent = 'Sumber: Data Tersimpan (Sheet Jadwal Apel)';
+            document.getElementById('scheduleSourceBadge').className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-100 text-blue-800';
+            document.getElementById('btnExport').disabled = false;
+            document.getElementById('btnSimpan').disabled = false;
+
+            showAlert('info', `Menampilkan jadwal tersimpan dari sheet <strong>Jadwal Apel</strong> untuk periode <strong>${NAMA_BULAN[bulan]} ${tahun}</strong>. Klik <em>"Buat Ulang"</em> jika ingin mengacak ulang dari jadwal shift.`);
+            return true;
         }
 
         // ==========================================
-        // RENDER TABEL JADWAL KE UI
+        // HELPER PENGACAKAN ANTI-ABJAD & PEMERATAAN LINTAS BULAN
         // ==========================================
-        function renderScheduleTable(isMissingShiftData = false) {
-            const tbody = document.getElementById('scheduleTableBody');
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function getHistoricalDutyCounts(targetBulan, targetTahun) {
+            const histPembina = {};
+            const histPemimpin = {};
+
+            appData.savedJadwalApel.forEach(row => {
+                if (row.bulan === targetBulan && row.tahun === targetTahun) return;
+                if (row.pembina && row.pembina.toLowerCase() !== 'libur' && row.pembina !== '-') {
+                    const pName = row.pembina.trim();
+                    histPembina[pName] = (histPembina[pName] || 0) + 1;
+                }
+                if (row.pemimpin && row.pemimpin.toLowerCase() !== 'libur' && row.pemimpin !== '-') {
+                    const mName = row.pemimpin.trim();
+                    histPemimpin[mName] = (histPemimpin[mName] || 0) + 1;
+                }
+            });
+
+            return { histPembina, histPemimpin };
+        }
+
+        // ==========================================
+        // LOGIKA PENJADWALAN OTOMATIS (RANDOM + PEMERATAAN LINTAS BULAN)
+        // ==========================================
+        function generateSchedule(isManualTrigger = false) {
             const bulan = parseInt(document.getElementById('selectBulan').value, 10);
             const tahun = parseInt(document.getElementById('inputTahun').value, 10);
-            
-            const activeDaysCount = appData.generatedSchedule.filter(d => !d.isLibur).length;
-            document.getElementById('tableTitle').textContent = `Jadwal Petugas Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
-            document.getElementById('totalHariBadge').textContent = `${activeDaysCount} Hari Apel / ${appData.generatedSchedule.length} Hari`;
 
-            const btnExport = document.getElementById('btnExport');
-            const btnSimpan = document.getElementById('btnSimpan');
-            if (appData.generatedSchedule.length === 0) {
-                btnExport.disabled = true;
-                btnSimpan.disabled = true;
-                if (isMissingShiftData) {
-                    tbody.innerHTML = `
-                        <tr>
-                            <td colspan="5" class="py-12 px-4 text-center bg-amber-50/40">
-                                <div class="max-w-md mx-auto bg-white border border-amber-200 rounded-2xl p-6 shadow-sm">
-                                    <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
-                                        <i class="fa-solid fa-calendar-xmark"></i>
-                                    </div>
-                                    <h3 class="text-base font-bold text-slate-800 mb-1">Belum ada Jadwal Shift Tersedia pada Shift Absensi</h3>
-                                    <p class="text-sm font-medium text-amber-700">Hubungi Admin Untuk Membuat Jadwal</p>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                } else {
-                    tbody.innerHTML = `
-                        <tr>
-                            <td colspan="5" class="py-10 text-center text-slate-400">
-                                <i class="fa-regular fa-calendar-xmark text-3xl mb-2 block text-slate-300"></i>
-                                Tidak ada jadwal apel yang dapat ditampilkan untuk filter ini.
-                            </td>
-                        </tr>
-                    `;
-                }
+            if (appData.users.length === 0) {
+                showAlert('warning', 'Data pegawai (Users) masih kosong. Silakan sinkronisasi data terlebih dahulu.');
                 return;
             }
 
-            btnExport.disabled = false;
-            btnSimpan.disabled = false;
-            tbody.innerHTML = '';
+            const daysInMonth = new Date(tahun, bulan, 0).getDate();
+            const monthSchedules = appData.jadwal.filter(j => j.bulan === bulan && j.tahun === tahun);
 
-            appData.generatedSchedule.forEach((item, idx) => {
-                // Aturan: Jika Pembina Apel kosong, otomatis pemimpin kosong dan berstatus libur
-                if (!item.pembina) {
-                    item.pemimpin = null;
-                    item.isLibur = true;
-                } else {
-                    item.isLibur = false;
-                }
+            if (monthSchedules.length === 0) {
+                appData.generatedSchedule = [];
+                document.getElementById('tableTitle').textContent = `Jadwal Petugas Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
+                document.getElementById('totalHariBadge').textContent = '0 Hari';
+                document.getElementById('scheduleSourceBadge').textContent = 'Sumber: Jadwal Shift Belum Tersedia';
+                document.getElementById('scheduleSourceBadge').className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-100 text-rose-700';
+                document.getElementById('btnExport').disabled = true;
+                document.getElementById('btnSimpan').disabled = true;
 
-                const isSunday = item.hari === 'Minggu';
-                const rowBg = item.isLibur ? 'bg-rose-50/50' : 'hover:bg-slate-50';
-
-                // Dropdown opsi untuk Pembina (Kosongkan/Libur selalu tersedia di opsi pertama)
-                let pembinaOptions = `<option value="">-- Kosong / Libur --</option>`;
-                item.eligiblePembinaList.forEach(p => {
-                    const selected = (item.pembina && item.pembina.nip === p.nip) ? 'selected' : '';
-                    pembinaOptions += `<option value="${p.nip}" ${selected}>${p.nama} (Shift ${p.shiftCode} - ${p.shiftMasuk})</option>`;
-                });
-                if (item.pembina && !item.eligiblePembinaList.some(p => p.nip === item.pembina.nip)) {
-                    pembinaOptions += `<option value="${item.pembina.nip || item.pembina.nama}" selected>${item.pembina.nama}</option>`;
-                }
-
-                // Dropdown opsi untuk Pemimpin
-                let pemimpinOptions = `<option value="">-- Kosong / Libur --</option>`;
-                item.eligiblePemimpinList.forEach(p => {
-                    const selected = (item.pemimpin && item.pemimpin.nip === p.nip) ? 'selected' : '';
-                    pemimpinOptions += `<option value="${p.nip}" ${selected}>${p.nama} (Shift ${p.shiftCode} - ${p.shiftMasuk})</option>`;
-                });
-                if (item.pemimpin && !item.eligiblePemimpinList.some(p => p.nip === item.pemimpin.nip)) {
-                    pemimpinOptions += `<option value="${item.pemimpin.nip || item.pemimpin.nama}" selected>${item.pemimpin.nama}</option>`;
-                }
-
-                // Status badge
-                let statusHtml = '';
-                if (item.isLibur) {
-                    statusHtml = `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-mug-hot"></i> Libur</span>`;
-                } else if (item.pembina && item.pemimpin) {
-                    statusHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-circle-check"></i> Terjadwal</span>`;
-                } else {
-                    statusHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200"><i class="fa-solid fa-triangle-exclamation"></i> Sebagian</span>`;
-                }
-
-                tbody.innerHTML += `
-                    <tr class="${rowBg} transition">
-                        <td class="py-3 px-4 text-center font-medium text-slate-500">${idx + 1}</td>
-                        <td class="py-3 px-4">
-                            <div class="font-semibold ${item.isLibur ? 'text-rose-700' : 'text-slate-800'}">${item.tanggal} ${item.bulanNama} ${item.tahun}</div>
-                            <div class="text-xs ${isSunday || item.isLibur ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${item.hari}</div>
-                        </td>
-                        <td class="py-3 px-4">
-                            <select onchange="manualChangeOfficer(${idx}, 'pembina', this.value)" class="w-full rounded-lg border ${item.pembina ? 'border-slate-200 bg-white text-slate-800' : 'border-slate-200 bg-slate-50/70 text-slate-400'} px-3 py-1.5 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none">
-                                ${pembinaOptions}
-                            </select>
-                        </td>
-                        <td class="py-3 px-4">
-                            <select onchange="manualChangeOfficer(${idx}, 'pemimpin', this.value)" class="w-full rounded-lg border ${item.pemimpin ? 'border-slate-200 bg-white text-slate-800' : 'border-slate-200 bg-slate-50/70 text-slate-400'} px-3 py-1.5 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none">
-                                ${pemimpinOptions}
-                            </select>
-                        </td>
-                        <td class="py-3 px-4 text-center">
-                            ${statusHtml}
+                const tbody = document.getElementById('scheduleTableBody');
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-14 px-6 text-center">
+                            <div class="max-w-md mx-auto bg-amber-50 border border-amber-200 rounded-2xl p-6 shadow-xs">
+                                <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+                                    <i class="fa-solid fa-calendar-xmark"></i>
+                                </div>
+                                <h3 class="text-base font-bold text-slate-800 mb-1">Belum ada Jadwal Shift Tersedia pada Shift Absensi</h3>
+                                <p class="text-sm text-amber-800 font-medium">Hubungi Admin Untuk Membuat Jadwal</p>
+                                <p class="text-xs text-slate-500 mt-2">Periode terpilih: ${NAMA_BULAN[bulan]} ${tahun}</p>
+                            </div>
                         </td>
                     </tr>
                 `;
+                closeAlert();
+                return;
+            }
+
+            const { histPembina, histPemimpin } = getHistoricalDutyCounts(bulan, tahun);
+
+            const pembinaCount = {};
+            const pemimpinCount = {};
+            const allPembinaUsers = [];
+            const allPemimpinUsers = [];
+
+            appData.users.forEach(u => {
+                const t = (u.tugasApel || '').toLowerCase();
+                if (t.includes('pembina')) {
+                    pembinaCount[u.nama] = 0;
+                    allPembinaUsers.push(u.nama);
+                }
+                if (t.includes('pemimpin')) {
+                    pemimpinCount[u.nama] = 0;
+                    allPemimpinUsers.push(u.nama);
+                }
             });
+
+            const scheduleRows = [];
+            let lastPembinaName = null;
+            let lastPemimpinName = null;
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateObj = new Date(tahun, bulan - 1, day);
+                const dayOfWeek = dateObj.getDay();
+                const namaHari = NAMA_HARI[dayOfWeek];
+                const tanggalFormatted = `${String(day).padStart(2, '0')} ${NAMA_BULAN[bulan]} ${tahun}`;
+                const isApelDay = isHariPelaksanaanApel(dayOfWeek);
+
+                const { validPembina, validPemimpin } = getEligibleCandidatesForDate(bulan, tahun, day);
+
+                let chosenPembinaNama = '';
+                let chosenPemimpinNama = '';
+
+                if (isApelDay) {
+                    if (validPembina.length > 0) {
+                        const randomizedPembina = shuffleArray(validPembina).map(cand => ({
+                            cand,
+                            jitter: Math.random() * 0.45
+                        }));
+
+                        randomizedPembina.sort((a, b) => {
+                            const currA = pembinaCount[a.cand.nama] || 0;
+                            const currB = pembinaCount[b.cand.nama] || 0;
+                            if (currA !== currB) return currA - currB;
+
+                            const pastA = histPembina[a.cand.nama] || 0;
+                            const pastB = histPembina[b.cand.nama] || 0;
+                            if (pastA !== pastB) return pastA - pastB;
+
+                            return a.jitter - b.jitter;
+                        });
+
+                        let selectedPembina = randomizedPembina[0].cand;
+                        if (randomizedPembina.length > 1 && selectedPembina.nama === lastPembinaName) {
+                            selectedPembina = randomizedPembina[1].cand;
+                        }
+                        chosenPembinaNama = selectedPembina.nama;
+                        pembinaCount[chosenPembinaNama] = (pembinaCount[chosenPembinaNama] || 0) + 1;
+                        lastPembinaName = chosenPembinaNama;
+                    }
+
+                    if (chosenPembinaNama && validPemimpin.length > 0) {
+                        let poolPemimpin = validPemimpin;
+                        if (validPemimpin.length > 1) {
+                            poolPemimpin = validPemimpin.filter(u => u.nama !== chosenPembinaNama);
+                        }
+
+                        const randomizedPemimpin = shuffleArray(poolPemimpin).map(cand => ({
+                            cand,
+                            jitter: Math.random() * 0.45
+                        }));
+
+                        randomizedPemimpin.sort((a, b) => {
+                            const currA = pemimpinCount[a.cand.nama] || 0;
+                            const currB = pemimpinCount[b.cand.nama] || 0;
+                            if (currA !== currB) return currA - currB;
+
+                            const pastA = histPemimpin[a.cand.nama] || 0;
+                            const pastB = histPemimpin[b.cand.nama] || 0;
+                            if (pastA !== pastB) return pastA - pastB;
+
+                            return a.jitter - b.jitter;
+                        });
+
+                        let selectedPemimpin = randomizedPemimpin[0].cand;
+                        if (randomizedPemimpin.length > 1 && selectedPemimpin.nama === lastPemimpinName) {
+                            selectedPemimpin = randomizedPemimpin[1].cand;
+                        }
+                        chosenPemimpinNama = selectedPemimpin.nama;
+                        pemimpinCount[chosenPemimpinNama] = (pemimpinCount[chosenPemimpinNama] || 0) + 1;
+                        lastPemimpinName = chosenPemimpinNama;
+                    }
+                }
+
+                if (!chosenPembinaNama) {
+                    chosenPemimpinNama = '';
+                }
+
+                const isLibur = !isApelDay || !chosenPembinaNama;
+
+                scheduleRows.push({
+                    tanggal: day,
+                    tanggalFormatted,
+                    hari: namaHari,
+                    bulan,
+                    tahun,
+                    isApelDay,
+                    isLibur,
+                    pembinaNama: chosenPembinaNama,
+                    pemimpinNama: chosenPemimpinNama,
+                    validPembina,
+                    validPemimpin
+                });
+            }
+
+            appData.generatedSchedule = scheduleRows;
+            renderScheduleTable();
+
+            document.getElementById('tableTitle').textContent = `Jadwal Petugas Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
+            document.getElementById('totalHariBadge').textContent = `${daysInMonth} Hari Kalender`;
+            document.getElementById('scheduleSourceBadge').textContent = 'Sumber: Draft Otomatis (Acak & Pemerataan)';
+            document.getElementById('scheduleSourceBadge').className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800';
+            document.getElementById('btnExport').disabled = false;
+            document.getElementById('btnSimpan').disabled = false;
+
+            const unscheduledPembina = allPembinaUsers.filter(name => (pembinaCount[name] || 0) === 0);
+            const unscheduledPemimpin = allPemimpinUsers.filter(name => (pemimpinCount[name] || 0) === 0);
+
+            let rekomendasiHtml = '';
+            if (unscheduledPembina.length > 0 || unscheduledPemimpin.length > 0) {
+                const nextBulanIdx = bulan === 12 ? 1 : bulan + 1;
+                const nextTahun = bulan === 12 ? tahun + 1 : tahun;
+                const parts = [];
+                if (unscheduledPembina.length > 0) parts.push(`<strong>Pembina:</strong> ${unscheduledPembina.join(', ')}`);
+                if (unscheduledPemimpin.length > 0) parts.push(`<strong>Pemimpin:</strong> ${unscheduledPemimpin.join(', ')}`);
+                rekomendasiHtml = `<div class="mt-2 pt-2 border-t border-emerald-200/80 text-xs text-slate-700">
+                    <i class="fa-solid fa-forward-step text-amber-600 mr-1"></i> <strong>Rekomendasi Prioritas Bulan Depan (${NAMA_BULAN[nextBulanIdx]} ${nextTahun})</strong> — belum kebagian jadwal bulan ini karena keterbatasan shift masuk: ${parts.join(' | ')}.
+                </div>`;
+            }
+
+            if (isManualTrigger || rekomendasiHtml) {
+                showAlert('success', `Jadwal acak merata untuk <strong>${NAMA_BULAN[bulan]} ${tahun}</strong> berhasil disusun.${rekomendasiHtml}`);
+            }
         }
 
-        // Ubah petugas secara manual dari dropdown tabel
-        function manualChangeOfficer(rowIndex, roleType, selectedVal) {
+        // ==========================================
+        // RENDER TABEL UTAMA (NAMA SAJA TANPA NIP)
+        // ==========================================
+        function renderScheduleTable() {
+            const tbody = document.getElementById('scheduleTableBody');
+            if (appData.generatedSchedule.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Tidak ada data jadwal.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = appData.generatedSchedule.map((row, idx) => {
+                const isSunday = row.hari === 'Minggu';
+                const isLibur = row.isLibur;
+
+                const rowClass = isLibur
+                    ? 'bg-rose-50/50 hover:bg-rose-50/80 transition'
+                    : 'hover:bg-slate-50/90 transition';
+
+                const pembinaOptions = [
+                    `<option value="" ${!row.pembinaNama ? 'selected' : ''}>-- Kosong / Libur --</option>`,
+                    ...row.validPembina.map(u => 
+                        `<option value="${u.nama}" ${u.nama === row.pembinaNama ? 'selected' : ''}>${u.nama}</option>`
+                    )
+                ];
+                if (row.pembinaNama && !row.validPembina.some(u => u.nama === row.pembinaNama)) {
+                    pembinaOptions.push(`<option value="${row.pembinaNama}" selected>${row.pembinaNama}</option>`);
+                }
+
+                const pemimpinOptions = [
+                    `<option value="" ${!row.pemimpinNama ? 'selected' : ''}>-- Kosong / Libur --</option>`,
+                    ...row.validPemimpin.map(u => 
+                        `<option value="${u.nama}" ${u.nama === row.pemimpinNama ? 'selected' : ''}>${u.nama}</option>`
+                    )
+                ];
+                if (row.pemimpinNama && !row.validPemimpin.some(u => u.nama === row.pemimpinNama)) {
+                    pemimpinOptions.push(`<option value="${row.pemimpinNama}" selected>${row.pemimpinNama}</option>`);
+                }
+
+                const statusBadge = isLibur
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-mug-hot text-[10px]"></i> Libur</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-check text-[10px]"></i> Apel (${appData.jamApel})</span>`;
+
+                return `
+                    <tr class="${rowClass}">
+                        <td class="py-3 px-4 text-center text-slate-500 font-medium">${idx + 1}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold ${isSunday ? 'text-rose-600' : 'text-slate-800'}">${row.hari}</div>
+                            <div class="text-xs text-slate-500">${row.tanggalFormatted}</div>
+                        </td>
+                        <td class="py-3 px-4">
+                            <select onchange="updateManualAssignee(${idx}, 'pembina', this.value)" class="w-full rounded-lg border ${row.pembinaNama ? 'border-slate-300 bg-white text-slate-800 font-medium' : 'border-rose-200 bg-rose-50/60 text-slate-400 italic'} px-3 py-1.5 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                                ${pembinaOptions.join('')}
+                            </select>
+                        </td>
+                        <td class="py-3 px-4">
+                            <select onchange="updateManualAssignee(${idx}, 'pemimpin', this.value)" ${!row.pembinaNama ? 'disabled' : ''} class="w-full rounded-lg border ${row.pemimpinNama ? 'border-slate-300 bg-white text-slate-800 font-medium' : 'border-rose-200 bg-rose-50/60 text-slate-400 italic'} disabled:opacity-60 disabled:cursor-not-allowed px-3 py-1.5 text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                                ${pemimpinOptions.join('')}
+                            </select>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            ${statusBadge}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function updateManualAssignee(rowIndex, roleType, newNama) {
             const row = appData.generatedSchedule[rowIndex];
             if (!row) return;
 
             if (roleType === 'pembina') {
-                row.pembina = selectedVal ? (row.eligiblePembinaList.find(p => p.nip === selectedVal) || appData.users.find(u => u.nip === selectedVal || u.nama === selectedVal) || null) : null;
-                // Jika Pembina Apel dikosongkan, otomatis pemimpin kosong & status Libur
-                if (!row.pembina) {
-                    row.pemimpin = null;
-                    row.isLibur = true;
-                } else {
-                    row.isLibur = false;
-                }
-            } else if (roleType === 'pemimpin') {
-                row.pemimpin = selectedVal ? (row.eligiblePemimpinList.find(p => p.nip === selectedVal) || appData.users.find(u => u.nip === selectedVal || u.nama === selectedVal) || null) : null;
-                if (!row.pembina) {
-                    row.pemimpin = null;
-                    row.isLibur = true;
+                row.pembinaNama = newNama;
+                if (!newNama) {
+                    row.pemimpinNama = '';
                 }
             }
-            
+            if (roleType === 'pemimpin') {
+                row.pemimpinNama = row.pembinaNama ? newNama : '';
+            }
+
+            row.isLibur = (!row.pembinaNama);
             renderScheduleTable();
         }
 
         // ==========================================
-        // LOGIKA MENU TAB: JADWAL TERSIMPAN (ARSIP)
+        // FUNGSI SIMPAN KE SHEET "JADWAL APEL"
         // ==========================================
-        function updateSavedArchiveDropdown() {
-            const selectEl = document.getElementById('selectArsipPeriode');
-            const badgeCount = document.getElementById('savedArchiveCountBadge');
-            
-            // Kumpulkan kombinasi unik Bulan & Tahun dari appData.savedJadwalApel
-            const periodsMap = new Map();
-            appData.savedJadwalApel.forEach(item => {
-                if (item.bulan && item.tahun) {
-                    const key = `${item.tahun}-${String(item.bulan).padStart(2, '0')}`;
-                    if (!periodsMap.has(key)) {
-                        periodsMap.set(key, {
-                            key: key,
-                            bulan: item.bulan,
-                            tahun: item.tahun,
-                            label: `${NAMA_BULAN[item.bulan]} ${item.tahun}`
-                        });
-                    }
-                }
-            });
-
-            const sortedPeriods = Array.from(periodsMap.values()).sort((a, b) => b.key.localeCompare(a.key));
-            badgeCount.textContent = sortedPeriods.length;
-
-            const currentVal = selectEl.value;
-            selectEl.innerHTML = '<option value="">-- Pilih Periode Tersimpan --</option>';
-            sortedPeriods.forEach(p => {
-                const opt = document.createElement('option');
-                opt.value = p.key;
-                opt.textContent = p.label;
-                selectEl.appendChild(opt);
-            });
-
-            if (currentVal && periodsMap.has(currentVal)) {
-                selectEl.value = currentVal;
-            } else if (sortedPeriods.length > 0) {
-                selectEl.value = sortedPeriods[0].key;
-            }
-
-            renderSavedArchiveTable();
-        }
-
-        function renderSavedArchiveTable() {
-            const selectVal = document.getElementById('selectArsipPeriode').value;
-            const tbody = document.getElementById('savedArchiveTableBody');
-            const titleEl = document.getElementById('archiveTableTitle');
-            const statusBadge = document.getElementById('archiveStatusBadge');
-            const btnLoad = document.getElementById('btnLoadArchiveToEditor');
-            const btnExport = document.getElementById('btnExportArchive');
-
-            if (!selectVal) {
-                activeArchiveRows = [];
-                btnLoad.disabled = true;
-                btnExport.disabled = true;
-                titleEl.textContent = 'Detail Jadwal Tersimpan';
-                statusBadge.textContent = '0 Hari';
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="5" class="py-10 text-center text-slate-400">
-                            <i class="fa-regular fa-folder-open text-3xl mb-2 block text-slate-300"></i>
-                            Belum ada data jadwal tersimpan pada spreadsheet penyimpanan.
-                        </td>
-                    </tr>
-                `;
-                return;
-            }
-
-            const [tahunStr, bulanStr] = selectVal.split('-');
-            const tahun = parseInt(tahunStr, 10);
-            const bulan = parseInt(bulanStr, 10);
-
-            const filtered = appData.savedJadwalApel
-                .filter(item => item.bulan === bulan && item.tahun === tahun)
-                .sort((a, b) => a.tanggal - b.tanggal);
-
-            activeArchiveRows = filtered.map(item => {
-                const isLibur = !item.pembinaNama || item.pembinaNama === '-' || item.pembinaNama.toLowerCase() === 'libur';
-                return {
-                    tanggal: item.tanggal,
-                    bulan: item.bulan,
-                    bulanNama: NAMA_BULAN[item.bulan] || '',
-                    tahun: item.tahun,
-                    hari: item.hari,
-                    isLibur: isLibur,
-                    pembina: isLibur ? null : { nama: item.pembinaNama },
-                    pemimpin: (isLibur || !item.pemimpinNama || item.pemimpinNama === '-') ? null : { nama: item.pemimpinNama }
-                };
-            });
-
-            const activeApelDays = activeArchiveRows.filter(r => !r.isLibur).length;
-            titleEl.textContent = `Arsip Jadwal Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
-            statusBadge.textContent = `${activeApelDays} Hari Apel / ${activeArchiveRows.length} Hari`;
-            btnLoad.disabled = activeArchiveRows.length === 0;
-            btnExport.disabled = activeArchiveRows.length === 0;
-
-            tbody.innerHTML = '';
-            activeArchiveRows.forEach((item, idx) => {
-                const rowBg = item.isLibur ? 'bg-rose-50/50' : 'hover:bg-slate-50';
-                const statusHtml = item.isLibur
-                    ? `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-mug-hot"></i> Libur</span>`
-                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-circle-check"></i> Apel</span>`;
-
-                tbody.innerHTML += `
-                    <tr class="${rowBg} transition">
-                        <td class="py-3 px-4 text-center font-medium text-slate-500">${idx + 1}</td>
-                        <td class="py-3 px-4">
-                            <div class="font-semibold ${item.isLibur ? 'text-rose-700' : 'text-slate-800'}">${item.tanggal} ${item.bulanNama} ${item.tahun}</div>
-                            <div class="text-xs ${item.isLibur ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${item.hari}</div>
-                        </td>
-                        <td class="py-3 px-4 font-medium ${item.isLibur ? 'text-slate-400 italic' : 'text-slate-800'}">
-                            ${item.isLibur ? '-' : (item.pembina ? item.pembina.nama : '-')}
-                        </td>
-                        <td class="py-3 px-4 font-medium ${item.isLibur ? 'text-slate-400 italic' : 'text-slate-800'}">
-                            ${item.isLibur ? '-' : (item.pemimpin ? item.pemimpin.nama : '-')}
-                        </td>
-                        <td class="py-3 px-4 text-center">${statusHtml}</td>
-                    </tr>
-                `;
-            });
-        }
-
-        function loadArchiveToEditor() {
-            const selectVal = document.getElementById('selectArsipPeriode').value;
-            if (!selectVal) return;
-
-            const [tahunStr, bulanStr] = selectVal.split('-');
-            document.getElementById('inputTahun').value = parseInt(tahunStr, 10);
-            document.getElementById('selectBulan').value = parseInt(bulanStr, 10);
-
-            loadOrGenerateSchedule();
-            switchTab('jadwal');
-            showAlert('info', `Arsip jadwal <strong>${NAMA_BULAN[parseInt(bulanStr, 10)]} ${tahunStr}</strong> telah dimuat ke Editor.`);
-        }
-
-        // ==========================================
-        // RENDER TABEL REFERENSI (TAB 3)
-        // ==========================================
-        function updateReferenceTables() {
-            const shiftsBody = document.getElementById('refShiftsBody');
-            shiftsBody.innerHTML = '';
-            Object.values(appData.shifts).forEach(s => {
-                const badge = s.validApel
-                    ? `<span class="bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-full font-semibold">Memenuhi Syarat (&lt; ${appData.jamApel})</span>`
-                    : `<span class="bg-slate-100 text-slate-500 px-2.5 py-0.5 rounded-full">Tidak Ikut Apel (&ge; ${appData.jamApel})</span>`;
-                shiftsBody.innerHTML += `
-                    <tr class="hover:bg-slate-50">
-                        <td class="py-2.5 px-4 font-bold text-slate-700">${s.kode}</td>
-                        <td class="py-2.5 px-4 font-mono">${s.jamMasuk}</td>
-                        <td class="py-2.5 px-4 font-mono">${s.jamPulang}</td>
-                        <td class="py-2.5 px-4">${s.keterangan || '-'}</td>
-                        <td class="py-2.5 px-4 text-center">${badge}</td>
-                    </tr>
-                `;
-            });
-
-            const usersBody = document.getElementById('refUsersBody');
-            usersBody.innerHTML = '';
-            appData.users.forEach(u => {
-                let tugasBadge = `<span class="text-slate-400">-</span>`;
-                if (u.tugasApel.toLowerCase().includes('pembina')) {
-                    tugasBadge = `<span class="bg-purple-100 text-purple-700 px-2.5 py-0.5 rounded-full font-semibold">${u.tugasApel}</span>`;
-                } else if (u.tugasApel.toLowerCase().includes('pemimpin')) {
-                    tugasBadge = `<span class="bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full font-semibold">${u.tugasApel}</span>`;
-                } else if (u.tugasApel) {
-                    tugasBadge = `<span class="bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">${u.tugasApel}</span>`;
-                }
-
-                usersBody.innerHTML += `
-                    <tr class="hover:bg-slate-50">
-                        <td class="py-2.5 px-4 font-mono text-slate-600">${u.nip}</td>
-                        <td class="py-2.5 px-4 font-semibold text-slate-800">${u.nama}</td>
-                        <td class="py-2.5 px-4">${u.unit || '-'}</td>
-                        <td class="py-2.5 px-4">${u.role || '-'}</td>
-                        <td class="py-2.5 px-4">${tugasBadge}</td>
-                    </tr>
-                `;
-            });
-        }
-
-        // ==========================================
-        // FUNGSI SIMPAN KE GOOGLE SHEET 'JADWAL APEL'
-        // ==========================================
-        const SETUP_ACCESS_PASSWORD = '300603';
-
-        function openAppsScriptGuide() {
-            const inputPwd = document.getElementById('inputSetupPassword');
-            const errText = document.getElementById('setupPasswordError');
-            inputPwd.value = '';
-            errText.classList.add('hidden');
-            document.getElementById('setupPasswordModal').classList.remove('hidden');
-            setTimeout(() => inputPwd.focus(), 100);
-        }
-
-        function closeSetupPasswordModal() {
-            document.getElementById('setupPasswordModal').classList.add('hidden');
-        }
-
-        function verifySetupPassword() {
-            const inputVal = document.getElementById('inputSetupPassword').value.trim();
-            const errText = document.getElementById('setupPasswordError');
-            if (inputVal === SETUP_ACCESS_PASSWORD) {
-                errText.classList.add('hidden');
-                closeSetupPasswordModal();
-                document.getElementById('appsScriptModal').classList.remove('hidden');
-            } else {
-                errText.classList.remove('hidden');
-                document.getElementById('inputSetupPassword').focus();
-            }
-        }
-
-        function closeAppsScriptGuide() {
-            document.getElementById('appsScriptModal').classList.add('hidden');
-        }
-
-        async function saveWebAppUrl() {
-            const url = document.getElementById('inputWebAppUrl').value.trim();
-            if (!url) {
-                showAlert('warning', 'Masukkan URL Web App Google Apps Script terlebih dahulu.');
-                return;
-            }
-
-            const btnSave = document.getElementById('btnSaveWebAppUrl');
-            const saveIcon = document.getElementById('saveUrlIcon');
-            btnSave.disabled = true;
-            saveIcon.className = 'fa-solid fa-spinner fa-spin';
-
-            appData.webAppUrl = url;
-            localStorage.setItem('apel_webapp_url', url);
-
-            try {
-                // Kirim URL Web App ke Spreadsheet ID penyimpanan (sheet 'links')
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'save_link',
-                        webAppUrl: url
-                    })
-                });
-
-                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>links</strong>.';
-                showAlert('success', 'URL Web App Google Apps Script berhasil disimpan ke Spreadsheet Penyimpanan (Sheet: <strong>links</strong>) dan siap digunakan di semua perangkat.');
-                closeAppsScriptGuide();
-            } catch (err) {
-                console.error(err);
-                showAlert('warning', 'URL tersimpan di browser lokal, namun gagal menyinkronkan ke sheet <strong>links</strong>. Pastikan kode Apps Script terbaru sudah di-deploy.');
-            } finally {
-                btnSave.disabled = false;
-                saveIcon.className = 'fa-solid fa-cloud-arrow-up';
-            }
-        }
-
-        function copyScriptCode() {
-            const codeText = document.getElementById('appsScriptCodeBlock').textContent;
-            const textarea = document.createElement('textarea');
-            textarea.value = codeText;
-            document.body.appendChild(textarea);
-            textarea.select();
-            document.execCommand('copy');
-            document.body.removeChild(textarea);
-            showAlert('success', 'Kode Google Apps Script berhasil disalin ke clipboard!');
-        }
-
         async function saveScheduleToSheet() {
             if (appData.generatedSchedule.length === 0) return;
 
-            const webAppUrl = appData.webAppUrl || localStorage.getItem('apel_webapp_url');
+            const webAppUrl = (appData.webAppUrl || '').trim();
             if (!webAppUrl) {
+                showAlert('warning', 'URL Web App Google Apps Script belum ditemukan di Sheet <strong>links</strong>. Silakan masukkan URL terlebih dahulu pada menu <strong>Setup Simpan</strong>.');
                 openAppsScriptGuide();
-                showAlert('warning', 'Silakan masukkan <strong>URL Web App Google Apps Script</strong> terlebih dahulu agar data dapat ditulis ke sheet <em>Jadwal Apel</em>.');
                 return;
             }
 
-            const bulan = parseInt(document.getElementById('selectBulan').value, 10);
-            const tahun = parseInt(document.getElementById('inputTahun').value, 10);
-            const btnSimpan = document.getElementById('btnSimpan');
             const saveIcon = document.getElementById('saveIcon');
-
-            btnSimpan.disabled = true;
+            const btnSimpan = document.getElementById('btnSimpan');
             saveIcon.className = 'fa-solid fa-spinner fa-spin';
+            btnSimpan.disabled = true;
 
-            const payloadData = appData.generatedSchedule.map(item => {
-                const isLibur = !item.pembina;
+            const bulan = appData.generatedSchedule[0].bulan;
+            const tahun = appData.generatedSchedule[0].tahun;
+
+            const payloadData = appData.generatedSchedule.map(row => {
+                const isLibur = !row.pembinaNama;
                 return {
-                    bulan: item.bulan,
-                    tahun: item.tahun,
-                    tanggal: item.tanggal,
-                    hari: item.hari,
-                    pembina: isLibur ? '' : (item.pembina ? item.pembina.nama : ''),
-                    pemimpin: isLibur ? '' : (item.pemimpin ? item.pemimpin.nama : ''),
-                    keterangan: isLibur ? 'Libur' : 'Apel'
+                    bulan: row.bulan,
+                    tahun: row.tahun,
+                    tanggal: row.tanggal,
+                    hari: row.hari,
+                    pembina: isLibur ? '' : row.pembinaNama,
+                    pemimpin: isLibur ? '' : row.pemimpinNama,
+                    keterangan: isLibur ? 'Libur' : `Apel (${appData.jamApel})`
                 };
             });
 
@@ -1575,68 +1328,329 @@
                     })
                 });
 
-                // Perbarui cache lokal & dropdown arsip tersimpan
-                appData.savedJadwalApel = appData.savedJadwalApel.filter(s => !(s.bulan === bulan && s.tahun === tahun));
-                payloadData.forEach(p => {
-                    appData.savedJadwalApel.push({
-                        bulan: p.bulan,
-                        tahun: p.tahun,
-                        tanggal: p.tanggal,
-                        hari: p.hari,
-                        pembinaNama: p.pembina,
-                        pemimpinNama: p.pemimpin,
-                        keterangan: p.keterangan
-                    });
-                });
+                appData.savedJadwalApel = appData.savedJadwalApel.filter(r => !(r.bulan === bulan && r.tahun === tahun));
+                payloadData.forEach(item => appData.savedJadwalApel.push(item));
                 updateSavedArchiveDropdown();
 
-                const badge = document.getElementById('scheduleSourceBadge');
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-100 text-blue-800 border border-blue-200';
-                badge.innerHTML = '<i class="fa-solid fa-database mr-1"></i> Sumber: Tersimpan di Sheet "Jadwal Apel"';
-
-                showAlert('success', `Jadwal bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong> berhasil dikirim dan disimpan ke Spreadsheet Penyimpanan (Sheet: <strong>Jadwal Apel</strong>)!`);
+                document.getElementById('scheduleSourceBadge').textContent = 'Sumber: Tersimpan di Sheet Jadwal Apel';
+                document.getElementById('scheduleSourceBadge').className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-100 text-blue-800';
+                showAlert('success', `Jadwal Petugas Apel periode <strong>${NAMA_BULAN[bulan]} ${tahun}</strong> berhasil dikirim dan disimpan ke sheet <strong>Jadwal Apel</strong>!`);
             } catch (err) {
                 console.error(err);
                 showAlert('error', `Gagal menyimpan data: ${err.message}`);
             } finally {
-                btnSimpan.disabled = false;
                 saveIcon.className = 'fa-solid fa-floppy-disk';
+                btnSimpan.disabled = false;
             }
         }
 
+        function openAppsScriptGuide() {
+            document.getElementById('inputSetupPassword').value = '';
+            document.getElementById('setupPasswordError').classList.add('hidden');
+            document.getElementById('setupPasswordModal').classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('inputSetupPassword').focus();
+            }, 50);
+        }
+
+        function closeSetupPasswordModal() {
+            document.getElementById('setupPasswordModal').classList.add('hidden');
+        }
+
+        function verifySetupPassword() {
+            const passInput = document.getElementById('inputSetupPassword').value.trim();
+            const errorMsg = document.getElementById('setupPasswordError');
+
+            if (passInput === '300603') {
+                errorMsg.classList.add('hidden');
+                closeSetupPasswordModal();
+
+                document.getElementById('inputWebAppUrl').value = appData.webAppUrl || '';
+                const statusEl = document.getElementById('webAppUrlStatusText');
+                if (appData.webAppUrl) {
+                    statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> URL Web App aktif dan tersinkron dari Sheet <strong>links</strong>.`;
+                } else {
+                    statusEl.innerHTML = `<i class="fa-solid fa-circle-info"></i> Belum ada URL Web App di Sheet <strong>links</strong>. Masukkan lalu klik Simpan URL.`;
+                }
+                document.getElementById('appsScriptModal').classList.remove('hidden');
+            } else {
+                errorMsg.classList.remove('hidden');
+                document.getElementById('inputSetupPassword').focus();
+                document.getElementById('inputSetupPassword').select();
+            }
+        }
+
+        function closeAppsScriptGuide() {
+            document.getElementById('appsScriptModal').classList.add('hidden');
+        }
+
+        async function saveWebAppUrl() {
+            const urlVal = document.getElementById('inputWebAppUrl').value.trim();
+            if (!urlVal || !urlVal.startsWith('https://script.google.com/')) {
+                showAlert('warning', 'Masukkan URL Web App Google Apps Script yang valid (diawali dengan <code>https://script.google.com/</code>).');
+                return;
+            }
+
+            const btn = document.getElementById('btnSaveWebAppUrl');
+            const icon = document.getElementById('saveUrlIcon');
+            btn.disabled = true;
+            icon.className = 'fa-solid fa-spinner fa-spin';
+
+            try {
+                await fetch(urlVal, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'save_link',
+                        webAppUrl: urlVal
+                    })
+                });
+
+                appData.webAppUrl = urlVal;
+                document.getElementById('webAppUrlStatusText').innerHTML = `<i class="fa-solid fa-circle-check"></i> URL Web App berhasil disimpan ke Sheet <strong>links</strong>!`;
+                closeAppsScriptGuide();
+                showAlert('success', 'URL Web App Google Apps Script berhasil disimpan secara permanen ke Sheet <strong>links</strong> di Spreadsheet Penyimpanan!');
+            } catch (err) {
+                console.error(err);
+                showAlert('error', `Gagal menyimpan URL Web App ke Sheet links: ${err.message}`);
+            } finally {
+                btn.disabled = false;
+                icon.className = 'fa-solid fa-cloud-arrow-up';
+            }
+        }
+
+        function copyScriptCode() {
+            const code = document.getElementById('appsScriptCodeBlock').textContent;
+            const temp = document.createElement('textarea');
+            temp.value = code;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showAlert('success', 'Kode Google Apps Script berhasil disalin ke clipboard!');
+        }
+
         // ==========================================
-        // PENGATURAN MODAL EXPORT & TTD
+        // TAB REFERENSI & DROPDOWN TTD
         // ==========================================
+        function updateReferenceTables() {
+            const shiftsBody = document.getElementById('refShiftsBody');
+            const shiftValues = Object.values(appData.shifts);
+            shiftsBody.innerHTML = shiftValues.map(s => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-4 font-bold text-slate-800">${s.kode}</td>
+                    <td class="py-2.5 px-4 font-mono text-slate-700">${s.jamMasuk}</td>
+                    <td class="py-2.5 px-4 font-mono text-slate-500">${s.jamPulang}</td>
+                    <td class="py-2.5 px-4 text-slate-600">${s.keterangan || '-'}</td>
+                    <td class="py-2.5 px-4 text-center">
+                        ${s.validApel 
+                            ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Ikut Apel (&lt; Jam Apel)</span>' 
+                            : '<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500">Tidak Ikut Apel</span>'}
+                    </td>
+                </tr>
+            `).join('');
+
+            let totalPembina = 0;
+            let totalPemimpin = 0;
+            const usersBody = document.getElementById('refUsersBody');
+            usersBody.innerHTML = appData.users.map(u => {
+                const tugas = (u.tugasApel || '').toLowerCase();
+                if (tugas.includes('pembina')) totalPembina++;
+                if (tugas.includes('pemimpin')) totalPemimpin++;
+
+                let badgeClass = 'bg-slate-100 text-slate-600';
+                if (tugas.includes('pembina')) badgeClass = 'bg-purple-100 text-purple-700 font-semibold';
+                else if (tugas.includes('pemimpin')) badgeClass = 'bg-amber-100 text-amber-700 font-semibold';
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-mono text-xs text-slate-600">${u.nip}</td>
+                        <td class="py-2.5 px-4 font-medium text-slate-800">${u.nama}</td>
+                        <td class="py-2.5 px-4 text-slate-600">${u.unit || '-'}</td>
+                        <td class="py-2.5 px-4 text-slate-600">${u.role || '-'}</td>
+                        <td class="py-2.5 px-4"><span class="px-2.5 py-0.5 rounded-full text-xs ${badgeClass}">${u.tugasApel || '-'}</span></td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('countPembina').textContent = totalPembina;
+            document.getElementById('countPemimpin').textContent = totalPemimpin;
+        }
+
         function populateTTDDropdowns() {
-            const selKepala = document.getElementById('selectKepalaPuskesmas');
-            const selKepeg = document.getElementById('selectKepegawaian');
-            
-            selKepala.innerHTML = '';
-            selKepeg.innerHTML = '';
+            const selectKepala = document.getElementById('selectKepalaPuskesmas');
+            const selectKepeg = document.getElementById('selectKepegawaian');
+
+            selectKepala.innerHTML = '';
+            selectKepeg.innerHTML = '';
 
             appData.users.forEach(u => {
-                const optText = `${u.nama} (NIP. ${u.nip})${u.role ? ' - ' + u.role : ''}`;
+                const label = `${u.nama} (NIP. ${u.nip}) ${u.role ? '- ' + u.role : ''}`;
                 
                 const opt1 = document.createElement('option');
                 opt1.value = u.nip;
-                opt1.textContent = optText;
-                if (u.role.toLowerCase().includes('kepala') || u.unit.toLowerCase().includes('kepala')) {
+                opt1.textContent = label;
+                if ((u.role || '').toLowerCase().includes('kepala') || (u.unit || '').toLowerCase().includes('kepala')) {
                     opt1.selected = true;
                 }
-                selKepala.appendChild(opt1);
+                selectKepala.appendChild(opt1);
 
                 const opt2 = document.createElement('option');
                 opt2.value = u.nip;
-                opt2.textContent = optText;
-                if (u.role.toLowerCase().includes('kepegawaian') || u.unit.toLowerCase().includes('kepegawaian') || u.role.toLowerCase().includes('tu')) {
+                opt2.textContent = label;
+                if ((u.role || '').toLowerCase().includes('kepegawaian') || (u.unit || '').toLowerCase().includes('kepegawaian') || (u.role || '').toLowerCase().includes('tu')) {
                     opt2.selected = true;
                 }
-                selKepeg.appendChild(opt2);
+                selectKepeg.appendChild(opt2);
             });
+        }
+
+        // ==========================================
+        // NAVIGASI TAB & ARSIP JADWAL TERSIMPAN
+        // ==========================================
+        function switchTab(tabName) {
+            const tabs = {
+                jadwal: { btn: 'tabBtnJadwal', content: 'tabContentJadwal' },
+                tersimpan: { btn: 'tabBtnTersimpan', content: 'tabContentTersimpan' },
+                referensi: { btn: 'tabBtnReferensi', content: 'tabContentReferensi' }
+            };
+
+            Object.keys(tabs).forEach(key => {
+                const btnEl = document.getElementById(tabs[key].btn);
+                const contentEl = document.getElementById(tabs[key].content);
+                if (key === tabName) {
+                    btnEl.className = 'pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition whitespace-nowrap';
+                    contentEl.classList.remove('hidden');
+                } else {
+                    btnEl.className = 'pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition whitespace-nowrap';
+                    contentEl.classList.add('hidden');
+                }
+            });
+
+            if (tabName === 'tersimpan') {
+                updateSavedArchiveDropdown();
+            }
+        }
+
+        function updateSavedArchiveDropdown() {
+            const select = document.getElementById('selectArsipPeriode');
+            const badgeCount = document.getElementById('savedArchiveCountBadge');
+            const currentVal = select.value;
+
+            const periodMap = new Map();
+            appData.savedJadwalApel.forEach(item => {
+                const key = `${item.tahun}-${String(item.bulan).padStart(2, '0')}`;
+                if (!periodMap.has(key)) {
+                    periodMap.set(key, {
+                        key,
+                        bulan: item.bulan,
+                        tahun: item.tahun,
+                        label: `${NAMA_BULAN[item.bulan]} ${item.tahun}`
+                    });
+                }
+            });
+
+            const periods = Array.from(periodMap.values()).sort((a, b) => b.key.localeCompare(a.key));
+            badgeCount.textContent = periods.length;
+
+            select.innerHTML = '<option value="">-- Pilih Periode Tersimpan --</option>' +
+                periods.map(p => `<option value="${p.key}">${p.label}</option>`).join('');
+
+            if (currentVal && periodMap.has(currentVal)) {
+                select.value = currentVal;
+            } else if (periods.length > 0) {
+                select.value = periods[0].key;
+            }
+
+            renderSavedArchiveTable();
+        }
+
+        function renderSavedArchiveTable() {
+            const select = document.getElementById('selectArsipPeriode');
+            const val = select.value;
+            const tbody = document.getElementById('savedArchiveTableBody');
+            const btnLoad = document.getElementById('btnLoadArchiveToEditor');
+            const btnExp = document.getElementById('btnExportArchive');
+            const titleEl = document.getElementById('archiveTableTitle');
+            const statusBadge = document.getElementById('archiveStatusBadge');
+
+            if (!val) {
+                activeArchiveRows = [];
+                btnLoad.disabled = true;
+                btnExp.disabled = true;
+                titleEl.textContent = 'Detail Jadwal Tersimpan';
+                statusBadge.textContent = '0 Hari';
+                tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-400">Belum ada periode jadwal tersimpan yang dipilih.</td></tr>`;
+                return;
+            }
+
+            const [tahunStr, bulanStr] = val.split('-');
+            const tahun = parseInt(tahunStr, 10);
+            const bulan = parseInt(bulanStr, 10);
+
+            const rows = appData.savedJadwalApel
+                .filter(r => r.bulan === bulan && r.tahun === tahun)
+                .sort((a, b) => a.tanggal - b.tanggal)
+                .map(r => {
+                    const isLibur = !r.pembina || r.pembina.toLowerCase() === 'libur' || r.pembina === '-';
+                    return {
+                        tanggal: r.tanggal,
+                        tanggalFormatted: `${String(r.tanggal).padStart(2, '0')} ${NAMA_BULAN[bulan]} ${tahun}`,
+                        hari: r.hari || NAMA_HARI[new Date(tahun, bulan - 1, r.tanggal).getDay()],
+                        bulan,
+                        tahun,
+                        isLibur,
+                        pembinaNama: isLibur ? '' : r.pembina,
+                        pemimpinNama: isLibur ? '' : (r.pemimpin || '')
+                    };
+                });
+
+            activeArchiveRows = rows;
+            btnLoad.disabled = rows.length === 0;
+            btnExp.disabled = rows.length === 0;
+            titleEl.textContent = `Arsip Jadwal Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
+            statusBadge.textContent = `${rows.length} Hari Tersimpan`;
+
+            tbody.innerHTML = rows.map((row, idx) => {
+                const isSunday = row.hari === 'Minggu';
+                const rowClass = row.isLibur ? 'bg-rose-50/50' : 'hover:bg-slate-50';
+                const badge = row.isLibur
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-mug-hot text-[10px]"></i> Libur</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-check text-[10px]"></i> Apel (${appData.jamApel})</span>`;
+
+                return `
+                    <tr class="${rowClass}">
+                        <td class="py-3 px-4 text-center text-slate-500 font-medium">${idx + 1}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold ${isSunday ? 'text-rose-600' : 'text-slate-800'}">${row.hari}</div>
+                            <div class="text-xs text-slate-500">${row.tanggalFormatted}</div>
+                        </td>
+                        <td class="py-3 px-4 font-medium ${row.isLibur ? 'text-rose-500 italic' : 'text-slate-800'}">
+                            ${row.isLibur ? 'Libur' : row.pembinaNama}
+                        </td>
+                        <td class="py-3 px-4 font-medium ${row.isLibur ? 'text-rose-500 italic' : 'text-slate-800'}">
+                            ${row.isLibur ? 'Libur' : (row.pemimpinNama || '-')}
+                        </td>
+                        <td class="py-3 px-4 text-center">${badge}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function loadArchiveToEditor() {
+            const val = document.getElementById('selectArsipPeriode').value;
+            if (!val) return;
+            const [tahunStr, bulanStr] = val.split('-');
+            document.getElementById('inputTahun').value = parseInt(tahunStr, 10);
+            document.getElementById('selectBulan').value = parseInt(bulanStr, 10);
+            switchTab('jadwal');
+            loadFromSavedSchedule();
         }
 
         function openExportModal(context = 'editor') {
             exportContext = context;
+            renderDynamicKop();
             document.getElementById('exportModal').classList.remove('hidden');
         }
 
@@ -1645,12 +1659,168 @@
         }
 
         function getActiveScheduleForExport() {
-            return exportContext === 'archive' ? activeArchiveRows : appData.generatedSchedule;
+            if (exportContext === 'archive') {
+                return activeArchiveRows;
+            }
+            return appData.generatedSchedule;
+        }
+
+        // ==========================================
+        // KOMBINASI PEMBACAAN & EDITOR KOP SURAT DINAMIS
+        // ==========================================
+        function parseKopTambahanToDynamicRows(rawVal) {
+            if (!rawVal) {
+                appData.dynamicKopText = [];
+                return;
+            }
+            const trimmed = String(rawVal).trim();
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) {
+                    appData.dynamicKopText = parsed.map(item => ({
+                        text: item.text || '',
+                        align: item.align || 'center',
+                        size: parseInt(item.size, 10) || 12,
+                        bold: Boolean(item.bold),
+                        italic: Boolean(item.italic),
+                        underline: Boolean(item.underline)
+                    }));
+                    return;
+                }
+            } catch (e) {
+                // Jika bukan JSON, anggap sebagai teks biasa dipisah baris baru
+            }
+
+            const lines = trimmed.split(/\r?\n/).filter(l => l.trim() !== '');
+            appData.dynamicKopText = lines.map((line, i) => ({
+                text: line.trim(),
+                align: 'center',
+                size: i === 0 ? 12 : 11,
+                bold: i === 0,
+                italic: false,
+                underline: false
+            }));
+        }
+
+        function renderDynamicKop() {
+            const container = document.getElementById('dynamic-kop-container');
+            if (!container) {
+                updateKopLivePreview();
+                return;
+            }
+
+            if (appData.dynamicKopText.length === 0 && appData.kopTambahan) {
+                parseKopTambahanToDynamicRows(appData.kopTambahan);
+            }
+
+            let html = '';
+            if (appData.dynamicKopText.length === 0) {
+                html = `<div class="text-center p-2.5 bg-white border border-dashed border-slate-300 rounded-lg text-slate-400 text-xs italic">Belum ada teks kop atas. Klik 'Tambah Baris' untuk menambahkan.</div>`;
+            } else {
+                appData.dynamicKopText.forEach((row, idx) => {
+                    html += `
+                    <div class="flex flex-col gap-1.5 p-2 bg-white border border-slate-200 rounded-lg shadow-xs">
+                        <textarea rows="1" class="w-full border border-slate-300 rounded text-xs p-1.5 focus:ring-1 focus:ring-emerald-500 outline-none" oninput="updateKopRow(${idx}, 'text', this.value)" placeholder="Teks kop atas (misal: PEMERINTAH KABUPATEN ... / DINAS KESEHATAN)">${row.text || ''}</textarea>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex border border-slate-300 rounded overflow-hidden bg-slate-50">
+                                <button type="button" class="px-2 py-1 text-[11px] ${row.align === 'left' ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'align', 'left')" title="Rata Kiri"><i class="fas fa-align-left"></i></button>
+                                <button type="button" class="px-2 py-1 border-l border-r border-slate-200 text-[11px] ${row.align === 'center' ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'align', 'center')" title="Rata Tengah"><i class="fas fa-align-center"></i></button>
+                                <button type="button" class="px-2 py-1 text-[11px] ${row.align === 'right' ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'align', 'right')" title="Rata Kanan"><i class="fas fa-align-right"></i></button>
+                            </div>
+                            <div class="flex border border-slate-300 rounded overflow-hidden bg-slate-50">
+                                <button type="button" class="px-2 py-1 text-[11px] ${row.bold ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'bold', ${!row.bold})" title="Tebal (Bold)"><i class="fas fa-bold"></i></button>
+                                <button type="button" class="px-2 py-1 border-l border-r border-slate-200 text-[11px] ${row.italic ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'italic', ${!row.italic})" title="Miring (Italic)"><i class="fas fa-italic"></i></button>
+                                <button type="button" class="px-2 py-1 text-[11px] ${row.underline ? 'bg-emerald-100 text-emerald-700 font-bold' : 'text-slate-600 hover:bg-slate-100'}" onclick="updateKopRow(${idx}, 'underline', ${!row.underline})" title="Garis Bawah (Underline)"><i class="fas fa-underline"></i></button>
+                            </div>
+                            <div class="flex items-center bg-slate-50 border border-slate-300 rounded px-1.5">
+                                <input type="number" min="8" max="36" class="w-10 bg-transparent text-[11px] p-0.5 text-center outline-none" value="${row.size || 12}" oninput="updateKopRow(${idx}, 'size', this.value)" title="Ukuran Font (px)">
+                                <span class="text-[10px] text-slate-400">px</span>
+                            </div>
+                            <button type="button" class="text-rose-500 hover:bg-rose-50 px-2 py-1 rounded text-xs ml-auto" onclick="deleteKopRow(${idx})" title="Hapus Baris"><i class="fas fa-trash-alt"></i></button>
+                        </div>
+                    </div>`;
+                });
+            }
+            container.innerHTML = html;
+            updateKopLivePreview();
+        }
+
+        function addKopRow() {
+            appData.dynamicKopText.push({
+                text: '',
+                align: 'center',
+                size: 12,
+                bold: true,
+                italic: false,
+                underline: false
+            });
+            renderDynamicKop();
+        }
+
+        function updateKopRow(idx, field, val) {
+            if (!appData.dynamicKopText[idx]) return;
+            appData.dynamicKopText[idx][field] = field === 'size' ? (parseInt(val, 10) || 12) : val;
+            if (field !== 'text') {
+                renderDynamicKop();
+            } else {
+                updateKopLivePreview();
+            }
+        }
+
+        function deleteKopRow(idx) {
+            appData.dynamicKopText.splice(idx, 1);
+            renderDynamicKop();
+        }
+
+        function getKopSuratHtml(forPrint = false) {
+            const logo = normalizeImageUrl(appData.logoUrl || '');
+            const instansi = (document.getElementById('exportInstansi')?.value || '').trim();
+            const logoHtml = logo ? `<img src="${logo}" crossorigin="anonymous" style="width: 52px; height: auto; margin-right: 12px; object-fit: contain;">` : '';
+            const marginRight = logo ? '52px' : '0';
+
+            let p_dynamicText = appData.dynamicKopText;
+            if (p_dynamicText.length === 0 && appData.kopTambahan) {
+                parseKopTambahanToDynamicRows(appData.kopTambahan);
+                p_dynamicText = appData.dynamicKopText;
+            }
+
+            let teksTambahanHtml = '';
+            p_dynamicText.forEach(row => {
+                if (row.text) {
+                    const formattedText = row.text.replace(/\n/g, '<br>');
+                    const fontWeight = row.bold ? 'bold' : 'normal';
+                    const fontStyle = row.italic ? 'italic' : 'normal';
+                    const textDecoration = row.underline ? 'underline' : 'none';
+                    const scaledSize = Math.max(9, Math.round((row.size || 12) * 0.85));
+
+                    teksTambahanHtml += `<div style="margin: 1px 0 0 0; text-align: ${row.align || 'center'}; font-size: ${scaledSize}px; color: #111827; line-height: 1.3; font-weight: ${fontWeight}; font-style: ${fontStyle}; text-decoration: ${textDecoration};">${formattedText}</div>`;
+                }
+            });
+
+            const namaPuskesmasHtml = `<div style="margin: 2px 0 0 0; text-align: center; font-size: 13px; color: #0f172a; line-height: 1.3; font-weight: 800; text-transform: uppercase;">${instansi}</div>`;
+
+            return `
+            <div style="display: flex; align-items: center; justify-content: center; border-bottom: 2px solid #111827; padding-bottom: 6px; width: 100%;">
+                ${logoHtml}
+                <div style="flex-grow: 1; margin-right: ${marginRight}; text-align: center;">
+                    ${teksTambahanHtml}
+                    ${namaPuskesmasHtml}
+                </div>
+            </div>
+            `;
+        }
+
+        function updateKopLivePreview() {
+            const previewBox = document.getElementById('kopSuratPreviewBox');
+            if (previewBox) {
+                previewBox.innerHTML = getKopSuratHtml(false);
+            }
         }
 
         function getExportSignatureData() {
-            const instansi = document.getElementById('exportInstansi').value.trim() || 'UPTD PUSKESMAS';
-            const tempat = document.getElementById('exportTempatTTD').value.trim() || 'Puskesmas';
+            const instansi = document.getElementById('exportInstansi').value.trim() || '';
+            const kopRows = appData.dynamicKopText.filter(r => r.text && r.text.trim() !== '');
+            const tempat = document.getElementById('exportTempatTTD').value.trim() || 'Kalibunder';
             const tanggal = document.getElementById('exportTanggalTTD').value.trim();
             
             const nipKepala = document.getElementById('selectKepalaPuskesmas').value;
@@ -1669,6 +1839,9 @@
 
             return {
                 instansi,
+                kopRows,
+                logoUrl: appData.logoUrl,
+                logoBase64: appData.logoBase64,
                 titimangsa: `${tempat}, ${tanggal}`,
                 kepala: userKepala,
                 kepegawaian: userKepeg,
@@ -1678,57 +1851,112 @@
             };
         }
 
-        // 1. EXPORT KE EXCEL (.XLSX) - TANPA NIP PETUGAS APEL & LABEL LIBUR
+        function preloadKopLogo(rawUrl) {
+            const directUrl = normalizeImageUrl(rawUrl);
+            const imgPreview = document.getElementById('previewLogoKop');
+            const imgFallback = document.getElementById('previewLogoFallback');
+            
+            if (!directUrl) {
+                appData.logoBase64 = null;
+                if (imgPreview) imgPreview.classList.add('hidden');
+                if (imgFallback) imgFallback.classList.remove('hidden');
+                updateKopLivePreview();
+                return;
+            }
+
+            if (imgPreview && imgFallback) {
+                imgPreview.src = directUrl;
+                imgPreview.classList.remove('hidden');
+                imgFallback.classList.add('hidden');
+            }
+
+            const img = new Image();
+            img.crossOrigin = 'Anonymous';
+            img.onload = function() {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth || 120;
+                    canvas.height = img.naturalHeight || 120;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    appData.logoBase64 = canvas.toDataURL('image/png');
+                } catch (err) {
+                    console.warn('Gambar logo terblokir CORS untuk PDF, tetap tampil di pratinjau:', err);
+                    appData.logoBase64 = null;
+                }
+            };
+            img.onerror = function() {
+                console.warn('Gagal memuat gambar logo dari URL:', directUrl);
+                appData.logoBase64 = null;
+            };
+            img.src = directUrl;
+            updateKopLivePreview();
+        }
+
+        // 1. EXPORT KE EXCEL (.XLSX) - KOP SURAT DI ATAS NAMA PUSKESMAS & TANPA NIP PETUGAS APEL
         function exportToExcel() {
             const meta = getExportSignatureData();
             
-            const wsData = [
-                [meta.instansi.toUpperCase()],
+            const wsData = [];
+
+            // 1. Letakkan baris-baris KopTambahan DI ATAS Nama Puskesmas / UPTD Puskesmas
+            if (meta.kopRows && meta.kopRows.length > 0) {
+                meta.kopRows.forEach(row => {
+                    row.text.split(/\r?\n/).forEach(line => {
+                        if (line.trim()) wsData.push([line.trim()]);
+                    });
+                });
+            }
+
+            // 2. Nama Puskesmas / UPTD Puskesmas di bawah KopTambahan
+            wsData.push([meta.instansi.toUpperCase()]);
+
+            wsData.push(
+                [],
                 [`JADWAL PETUGAS APEL BULAN ${meta.periodeText}`],
                 [`Jam Pelaksanaan Apel: ${appData.jamApel} WIB`],
                 [],
                 ['No', 'Hari', 'Tanggal', 'Bulan', 'Tahun', 'Pembina Apel', 'Pemimpin Apel', 'Keterangan']
-            ];
+            );
 
-            meta.rows.forEach((item, index) => {
-                const isLibur = !item.pembina;
+            meta.rows.forEach((row, idx) => {
+                const isLibur = !row.pembinaNama;
                 wsData.push([
-                    index + 1,
-                    item.hari,
-                    item.tanggal,
-                    item.bulanNama,
-                    item.tahun,
-                    isLibur ? '' : (item.pembina ? item.pembina.nama : ''),
-                    isLibur ? '' : (item.pemimpin ? item.pemimpin.nama : ''),
-                    isLibur ? 'Libur' : 'Apel'
+                    idx + 1,
+                    row.hari,
+                    row.tanggal,
+                    NAMA_BULAN[row.bulan],
+                    row.tahun,
+                    isLibur ? 'Libur' : row.pembinaNama,
+                    isLibur ? 'Libur' : (row.pemimpinNama || 'Libur'),
+                    isLibur ? 'Libur' : `Apel Pagi (${appData.jamApel})`
                 ]);
             });
 
-            wsData.push([]);
-            wsData.push([]);
-
-            // Baris Titimangsa & TTD (Kiri: Kepala Puskesmas, Kanan: Kepegawaian)
-            wsData.push(['', '', '', '', '', '', meta.titimangsa]);
-            wsData.push(['', 'Mengetahui,', '', '', '', '', 'Pengelola Kepegawaian,']);
-            wsData.push(['', 'Kepala Puskesmas,', '', '', '', '', '']);
-            wsData.push([]);
-            wsData.push([]);
-            wsData.push([]);
-            wsData.push(['', meta.kepala.nama, '', '', '', '', meta.kepegawaian.nama]);
-            wsData.push(['', `NIP. ${meta.kepala.nip}`, '', '', '', '', `NIP. ${meta.kepegawaian.nip}`]);
+            wsData.push(
+                [],
+                [],
+                ['', 'Mengetahui,', '', '', '', '', meta.titimangsa],
+                ['', 'Kepala Puskesmas', '', '', '', '', 'Kepegawaian'],
+                [],
+                [],
+                [],
+                ['', meta.kepala.nama, '', '', '', '', meta.kepegawaian.nama],
+                ['', `NIP. ${meta.kepala.nip}`, '', '', '', '', `NIP. ${meta.kepegawaian.nip}`]
+            );
 
             const wb = XLSX.utils.book_new();
             const ws = XLSX.utils.aoa_to_sheet(wsData);
 
             ws['!cols'] = [
-                { wch: 5 },  // No
-                { wch: 12 }, // Hari
-                { wch: 10 }, // Tanggal
-                { wch: 14 }, // Bulan
-                { wch: 8 },  // Tahun
-                { wch: 34 }, // Pembina Apel (Nama Saja)
-                { wch: 34 }, // Pemimpin Apel (Nama Saja)
-                { wch: 14 }  // Keterangan
+                { wch: 5 },
+                { wch: 12 },
+                { wch: 10 },
+                { wch: 14 },
+                { wch: 8 },
+                { wch: 30 },
+                { wch: 30 },
+                { wch: 18 }
             ];
 
             XLSX.utils.book_append_sheet(wb, ws, 'Jadwal Apel');
@@ -1736,169 +1964,197 @@
             closeExportModal();
         }
 
-        // 2. EXPORT KE PDF (1 LEMBAR LANDSCAPE, TANPA NIP PETUGAS, LABEL LIBUR)
+        // 2. EXPORT KE PDF (1 LEMBAR LANDSCAPE, LOGO KIRI, KOP TAMBAHAN DI ATAS NAMA PUSKESMAS)
         function exportToPDF() {
             const meta = getExportSignatureData();
             const { jsPDF } = window.jspdf;
-            // Orientasi Landscape ('l'), A4
             const doc = new jsPDF('l', 'mm', 'a4'); 
 
-            const pageWidth = doc.internal.pageSize.getWidth();   // ~297mm
-            const pageHeight = doc.internal.pageSize.getHeight(); // ~210mm
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
 
-            // Header Kompak agar muat 1 halaman penuh
+            const hasLogo = Boolean(meta.logoBase64);
+            const logoX = 16;
+            const logoY = 6.5;
+            const logoSize = 16;
+            if (hasLogo) {
+                try {
+                    doc.addImage(meta.logoBase64, 'PNG', logoX, logoY, logoSize, logoSize);
+                } catch (e) {
+                    console.warn('Gagal menyisipkan logo ke PDF:', e);
+                }
+            }
+
+            const leftMarginKop = hasLogo ? (logoX + logoSize + 4) : 14;
+            const rightMarginKop = 14;
+            const usableKopWidth = pageWidth - leftMarginKop - rightMarginKop;
+            const centerKopX = leftMarginKop + (usableKopWidth / 2);
+            let currentY = 9.5;
+
+            if (meta.kopRows && meta.kopRows.length > 0) {
+                meta.kopRows.forEach(row => {
+                    const ptSize = Math.max(7.5, Math.min(13, Math.round((row.size || 12) * 0.65 * 10) / 10));
+                    let fontStyle = 'normal';
+                    if (row.bold && row.italic) fontStyle = 'bolditalic';
+                    else if (row.bold) fontStyle = 'bold';
+                    else if (row.italic) fontStyle = 'italic';
+
+                    doc.setFont('helvetica', fontStyle);
+                    doc.setFontSize(ptSize);
+                    doc.setTextColor(30, 41, 59);
+
+                    const alignMode = ['left', 'center', 'right'].includes(row.align) ? row.align : 'center';
+                    let targetX = centerKopX;
+                    if (alignMode === 'left') targetX = leftMarginKop;
+                    else if (alignMode === 'right') targetX = pageWidth - rightMarginKop;
+
+                    const splitLines = doc.splitTextToSize(row.text, usableKopWidth);
+                    splitLines.forEach(line => {
+                        doc.text(line, targetX, currentY, { align: alignMode });
+                        if (row.underline) {
+                            const lineW = doc.getTextWidth(line);
+                            let uStartX = targetX - lineW / 2;
+                            if (alignMode === 'left') uStartX = targetX;
+                            else if (alignMode === 'right') uStartX = targetX - lineW;
+                            doc.setLineWidth(0.2);
+                            doc.line(uStartX, currentY + 0.6, uStartX + lineW, currentY + 0.6);
+                        }
+                        currentY += (ptSize * 0.38);
+                    });
+                });
+            }
+
+            currentY += 0.5;
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(12);
-            doc.text(meta.instansi.toUpperCase(), pageWidth / 2, 11, { align: 'center' });
-            
-            doc.setFontSize(10);
-            doc.text(`JADWAL PETUGAS APEL BULAN ${meta.periodeText} (PUKUL ${appData.jamApel} WIB)`, pageWidth / 2, 16, { align: 'center' });
+            doc.setTextColor(15, 23, 42);
+            doc.text(meta.instansi.toUpperCase(), centerKopX, currentY, { align: 'center' });
+            currentY += 2.5;
 
-            doc.setLineWidth(0.4);
-            doc.line(12, 18.5, pageWidth - 12, 18.5);
+            const lineY = Math.max(currentY, hasLogo ? (logoY + logoSize + 1.5) : 18);
+            doc.setDrawColor(30, 41, 59);
+            doc.setLineWidth(0.6);
+            doc.line(12, lineY, pageWidth - 12, lineY);
+            doc.setLineWidth(0.2);
+            doc.line(12, lineY + 0.9, pageWidth - 12, lineY + 0.9);
 
-            // Persiapan Data Tabel (Tanpa NIP untuk Pembina & Pemimpin)
-            const tableHeaders = [['No', 'Hari', 'Tanggal', 'Pembina Apel', 'Pemimpin Apel', 'Keterangan']];
-            const tableBody = meta.rows.map((item, idx) => {
-                const isLibur = !item.pembina;
+            const titleY = lineY + 5.0;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(`JADWAL PETUGAS APEL BULAN ${meta.periodeText} (PUKUL ${appData.jamApel} WIB)`, pageWidth / 2, titleY, { align: 'center' });
+
+            const tableStartY = titleY + 3.0;
+            const tableBody = meta.rows.map((row, idx) => {
+                const isLibur = !row.pembinaNama;
                 return [
                     idx + 1,
-                    item.hari,
-                    `${item.tanggal} ${item.bulanNama} ${item.tahun}`,
-                    isLibur ? '' : (item.pembina ? item.pembina.nama : ''),
-                    isLibur ? '' : (item.pemimpin ? item.pemimpin.nama : ''),
-                    isLibur ? 'Libur' : ''
+                    `${row.hari}, ${row.tanggalFormatted}`,
+                    isLibur ? 'Libur' : row.pembinaNama,
+                    isLibur ? 'Libur' : (row.pemimpinNama || 'Libur'),
+                    isLibur ? 'Libur' : 'Apel Pagi'
                 ];
             });
 
-            // Hitung tinggi sel dinamis agar 31 baris + TTD pas dalam 1 lembar Landscape (210mm)
-            const rowCount = tableBody.length;
-            const dynamicFontSize = rowCount > 28 ? 7.2 : 8;
-            const dynamicPadding = rowCount > 28 ? 0.85 : 1.2;
-
             doc.autoTable({
-                startY: 20.5,
-                head: tableHeaders,
+                startY: tableStartY,
+                head: [['No', 'Hari / Tanggal', 'Pembina Apel', 'Pemimpin Apel', 'Ket.']],
                 body: tableBody,
                 theme: 'grid',
                 styles: {
-                    font: 'helvetica',
-                    fontSize: dynamicFontSize,
-                    cellPadding: dynamicPadding,
-                    valign: 'middle',
-                    lineColor: [180, 180, 180],
+                    fontSize: 6.4,
+                    cellPadding: { top: 0.75, right: 2, bottom: 0.75, left: 2 },
+                    lineColor: [203, 213, 225],
                     lineWidth: 0.15,
-                    textColor: [30, 41, 59]
+                    textColor: [30, 41, 59],
+                    valign: 'middle',
+                    overflow: 'ellipsize'
                 },
                 headStyles: {
                     fillColor: [4, 120, 87],
-                    textColor: [255, 255, 255],
+                    textColor: 255,
                     fontStyle: 'bold',
                     halign: 'center',
-                    cellPadding: 1.5
+                    fontSize: 7.0,
+                    cellPadding: { top: 1.2, right: 2, bottom: 1.2, left: 2 }
                 },
                 columnStyles: {
-                    0: { halign: 'center', cellWidth: 10 },
-                    1: { halign: 'center', cellWidth: 26 },
-                    2: { halign: 'center', cellWidth: 42 },
-                    3: { cellWidth: 85 },
-                    4: { cellWidth: 85 },
-                    5: { halign: 'center', cellWidth: 25, fontStyle: 'bold' }
+                    0: { halign: 'center', cellWidth: 11 },
+                    1: { cellWidth: 52 },
+                    2: { cellWidth: 88 },
+                    3: { cellWidth: 88 },
+                    4: { halign: 'center', cellWidth: 34 }
                 },
                 didParseCell: function(data) {
                     if (data.section === 'body') {
-                        const rowRaw = data.row.raw;
-                        if (rowRaw && rowRaw[5] === 'Libur') {
-                            data.cell.styles.fillColor = [254, 226, 226];
+                        const rowRaw = meta.rows[data.row.index];
+                        if (rowRaw && !rowRaw.pembinaNama) {
+                            data.cell.styles.fillColor = [254, 242, 242];
                             data.cell.styles.textColor = [185, 28, 28];
                         }
                     }
                 },
-                margin: { left: 12, right: 12 }
+                margin: { left: 12, right: 12, bottom: 26 }
             });
 
-            // Posisi Y TTD tepat di bawah tabel pada halaman yang sama
-            let finalY = doc.lastAutoTable.finalY + 5;
-            if (finalY + 32 > pageHeight) {
-                finalY = pageHeight - 34;
+            let finalY = doc.lastAutoTable.finalY + 3.5;
+            if (finalY > pageHeight - 25) {
+                finalY = pageHeight - 25;
             }
 
-            const leftX = 65;
-            const rightX = pageWidth - 65;
+            const leftX = 62;
+            const rightX = pageWidth - 62;
 
-            doc.setFontSize(8.5);
+            doc.setFontSize(7.5);
             doc.setFont('helvetica', 'normal');
-            doc.setTextColor(20, 20, 20);
+            doc.setTextColor(15, 23, 42);
 
-            // Titimangsa di atas TTD Kanan
+            doc.text('Mengetahui,', leftX, finalY + 3.2, { align: 'center' });
+            doc.text('Kepala Puskesmas', leftX, finalY + 6.4, { align: 'center' });
+
             doc.text(meta.titimangsa, rightX, finalY, { align: 'center' });
+            doc.text('Kepegawaian', rightX, finalY + 6.4, { align: 'center' });
 
-            // Jabatan Kiri (Kepala Puskesmas) & Kanan (Kepegawaian)
-            doc.text('Mengetahui,', leftX, finalY + 4, { align: 'center' });
-            doc.text('Kepala Puskesmas,', leftX, finalY + 8, { align: 'center' });
-            doc.text('Pengelola Kepegawaian,', rightX, finalY + 8, { align: 'center' });
-
-            // Ruang tanda tangan
-            const nameY = finalY + 23;
-
+            const nameY = finalY + 17.5;
             doc.setFont('helvetica', 'bold');
             doc.text(meta.kepala.nama, leftX, nameY, { align: 'center' });
-            const kepalaWidth = doc.getTextWidth(meta.kepala.nama);
-            doc.line(leftX - kepalaWidth / 2, nameY + 0.8, leftX + kepalaWidth / 2, nameY + 0.8);
-
             doc.text(meta.kepegawaian.nama, rightX, nameY, { align: 'center' });
-            const kepegWidth = doc.getTextWidth(meta.kepegawaian.nama);
-            doc.line(rightX - kepegWidth / 2, nameY + 0.8, rightX + kepegWidth / 2, nameY + 0.8);
 
             doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8);
-            doc.text(`NIP. ${meta.kepala.nip}`, leftX, nameY + 4, { align: 'center' });
-            doc.text(`NIP. ${meta.kepegawaian.nip}`, rightX, nameY + 4, { align: 'center' });
+            doc.setFontSize(7.0);
+            doc.text(`NIP. ${meta.kepala.nip}`, leftX, nameY + 3.2, { align: 'center' });
+            doc.text(`NIP. ${meta.kepegawaian.nip}`, rightX, nameY + 3.2, { align: 'center' });
 
-            doc.save(`Jadwal_Petugas_Apel_${meta.fileSuffix}_Landscape.pdf`);
+            doc.save(`Jadwal_Petugas_Apel_${meta.fileSuffix}.pdf`);
             closeExportModal();
         }
 
         // ==========================================
-        // HELPER UI (TABS & ALERTS)
+        // HELPER ALERT UI
         // ==========================================
-        function switchTab(tabName) {
-            const tabs = {
-                jadwal: { btn: document.getElementById('tabBtnJadwal'), content: document.getElementById('tabContentJadwal') },
-                tersimpan: { btn: document.getElementById('tabBtnTersimpan'), content: document.getElementById('tabContentTersimpan') },
-                referensi: { btn: document.getElementById('tabBtnReferensi'), content: document.getElementById('tabContentReferensi') }
-            };
-
-            Object.keys(tabs).forEach(key => {
-                if (key === tabName) {
-                    tabs[key].btn.className = 'pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition whitespace-nowrap';
-                    tabs[key].content.classList.remove('hidden');
-                } else {
-                    tabs[key].btn.className = 'pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition whitespace-nowrap';
-                    tabs[key].content.classList.add('hidden');
-                }
-            });
-        }
-
-        function showAlert(type, htmlMsg) {
+        function showAlert(type, htmlMessage) {
             const box = document.getElementById('alertBox');
             const icon = document.getElementById('alertIcon');
             const msg = document.getElementById('alertMessage');
 
-            box.classList.remove('hidden', 'bg-rose-50', 'border-rose-200', 'text-rose-800', 'bg-amber-50', 'border-amber-200', 'text-amber-800', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+            box.className = 'rounded-xl p-4 border text-sm flex items-start gap-3 shadow-sm';
             
             if (type === 'error') {
                 box.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
                 icon.className = 'fa-solid fa-circle-exclamation mt-0.5 text-base text-rose-600';
-            } else if (type === 'success') {
-                box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
-                icon.className = 'fa-solid fa-circle-check mt-0.5 text-base text-emerald-600';
-            } else {
+            } else if (type === 'warning') {
                 box.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
                 icon.className = 'fa-solid fa-triangle-exclamation mt-0.5 text-base text-amber-600';
+            } else if (type === 'info') {
+                box.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-800');
+                icon.className = 'fa-solid fa-circle-info mt-0.5 text-base text-blue-600';
+            } else {
+                box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+                icon.className = 'fa-solid fa-circle-check mt-0.5 text-base text-emerald-600';
             }
 
-            msg.innerHTML = htmlMsg;
+            msg.innerHTML = htmlMessage;
+            box.classList.remove('hidden');
         }
 
         function closeAlert() {
