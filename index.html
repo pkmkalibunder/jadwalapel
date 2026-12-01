@@ -374,8 +374,14 @@
                     <label class="block text-xs font-bold text-slate-700 uppercase mb-1">URL Web App Google Apps Script</label>
                     <div class="flex gap-2">
                         <input type="url" id="inputWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec" class="flex-grow rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none">
-                        <button onclick="saveWebAppUrl()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition">Simpan URL</button>
+                        <button onclick="saveWebAppUrl()" id="btnSaveWebAppUrl" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-cloud-arrow-up" id="saveUrlIcon"></i>
+                            <span>Simpan URL</span>
+                        </button>
                     </div>
+                    <p class="text-[11px] text-emerald-700 mt-1.5 flex items-center gap-1" id="webAppUrlStatusText">
+                        <i class="fa-solid fa-circle-info"></i> URL akan otomatis disinkronkan dan disimpan ke Sheet <strong>Config</strong> di Spreadsheet Penyimpanan.
+                    </p>
                 </div>
 
                 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
@@ -387,12 +393,37 @@
                     </div>
                     <pre id="appsScriptCodeBlock" class="bg-slate-900 text-emerald-300 p-3 rounded-lg text-[11px] overflow-x-auto font-mono leading-relaxed">function doPost(e) {
   var ss = SpreadsheetApp.openById('1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00');
+  var payload = JSON.parse(e.postData.contents);
+
+  // 1. Jika permintaan untuk menyimpan URL Web App ke sheet 'Config'
+  if (payload.action === 'save_config') {
+    var configSheet = ss.getSheetByName('Config');
+    if (!configSheet) {
+      configSheet = ss.insertSheet('Config');
+      configSheet.appendRow(['Kunci', 'Nilai']);
+    }
+    var cfgData = configSheet.getDataRange().getValues();
+    var found = false;
+    for (var c = 1; c < cfgData.length; c++) {
+      if (String(cfgData[c][0]).trim() === 'WEB_APP_URL') {
+        configSheet.getRange(c + 1, 2).setValue(payload.webAppUrl);
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      configSheet.appendRow(['WEB_APP_URL', payload.webAppUrl]);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'URL Web App tersimpan di Sheet Config' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 2. Menyimpan data ke sheet 'Jadwal Apel'
   var sheet = ss.getSheetByName('Jadwal Apel');
   if (!sheet) {
     sheet = ss.insertSheet('Jadwal Apel');
   }
   
-  var payload = JSON.parse(e.postData.contents);
   var bulan = String(payload.bulan);
   var tahun = String(payload.tahun);
   var rows = payload.data;
@@ -424,7 +455,7 @@
     .setMimeType(ContentService.MimeType.JSON);
 }</pre>
                     <p class="text-[11px] text-slate-500">
-                        *Tempel kode di atas pada Apps Script milik Spreadsheet tujuan (<code>1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00</code>), lalu klik <strong>Terapkan (Deploy) &gt; Deployment Baru &gt; Jenis: Aplikasi Web &gt; Yang memiliki akses: Siapa saja (Anyone)</strong>, dan salin URL Web App-nya ke kolom di atas.
+                        *Tempel kode di atas pada Apps Script milik Spreadsheet tujuan (<code>1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00</code>), lalu klik <strong>Terapkan (Deploy) &gt; Deployment Baru &gt; Jenis: Aplikasi Web &gt; Yang memiliki akses: Siapa saja (Anyone)</strong>, dan salin URL Web App-nya ke kolom di atas (cukup sekali saja).
                     </p>
                 </div>
             </div>
@@ -454,6 +485,7 @@
             users: [],            // { nip, password, nama, role, unit, tugasApel }
             jadwal: [],           // { nip, bulan, tahun, days: { 1: 'P', 2: 'S', ... } }
             savedJadwalApel: [],  // Data yang sudah tersimpan di sheet 'Jadwal Apel' (Storage ID)
+            webAppUrl: '',        // URL Web App tersimpan dari Sheet 'Config' di Storage ID
             shifts: {},           // { 'P': { kode, jamMasuk, jamPulang, keterangan, validApel } }
             jamApel: '07:30',
             jamApelMins: 450,
@@ -477,9 +509,10 @@
             selBulan.addEventListener('change', onPeriodChange);
             document.getElementById('inputTahun').value = now.getFullYear();
             
-            // Load WebApp URL jika pernah disimpan di browser
-            const savedUrl = localStorage.getItem('apel_webapp_url') || '';
-            document.getElementById('inputWebAppUrl').value = savedUrl;
+            // Load cache sementara dari localStorage sebelum sinkronisasi sheet selesai
+            const cachedUrl = localStorage.getItem('apel_webapp_url') || '';
+            appData.webAppUrl = cachedUrl;
+            document.getElementById('inputWebAppUrl').value = cachedUrl;
 
             // Set default titimangsa hari ini
             const tglStr = `${now.getDate()} ${NAMA_BULAN[now.getMonth() + 1]} ${now.getFullYear()}`;
@@ -565,7 +598,26 @@
                     console.warn('Sheet "Jadwal Apel" di Spreadsheet Penyimpanan belum ditemukan atau kosong:', e.message);
                 }
 
-                // 1. PARSE SETTINGS (Kunci: Jam Apel & Hari Apel di Kolom A, Nilai di Kolom B)
+                // Ambil sheet 'Config' dari STORAGE_SPREADSHEET_ID untuk membaca URL Web App tersimpan
+                try {
+                    const configTable = await fetchSheetData('Config', STORAGE_SPREADSHEET_ID);
+                    if (configTable && configTable.rows) {
+                        configTable.rows.forEach(row => {
+                            const k = getCellValue(row.c[0]).toUpperCase();
+                            const v = getCellValue(row.c[1]);
+                            if (k === 'WEB_APP_URL' && v) {
+                                appData.webAppUrl = v;
+                                localStorage.setItem('apel_webapp_url', v);
+                                document.getElementById('inputWebAppUrl').value = v;
+                                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>Config</strong>.';
+                            }
+                        });
+                    }
+                } catch (e) {
+                    console.warn('Sheet "Config" di Spreadsheet Penyimpanan belum ada (akan dibuat otomatis saat URL disimpan):', e.message);
+                }
+
+                // 1. PARSE SETTINGS (Kunci: Jam Apel, Hari Apel)
                 let jamApelRaw = '07:30';
                 let hariApelRaw = '';
                 settingsTable.rows.forEach(row => {
@@ -834,35 +886,34 @@
             renderScheduleTable();
         }
 
+        // Helper mendapatkan kandidat yang hadir & shift masuk < jam apel pada tanggal tertentu
         function getEligibleCandidatesForDate(candidates, jadwalMap, tgl) {
             return candidates.filter(user => {
                 const userDays = jadwalMap[user.nip];
                 if (!userDays) return false;
                 const shiftCode = userDays[tgl];
                 if (!shiftCode) return false;
+
                 const shiftInfo = appData.shifts[shiftCode.toUpperCase()];
                 if (!shiftInfo) return false;
                 return shiftInfo.validApel;
             }).map(user => {
                 const shiftCode = jadwalMap[user.nip][tgl];
+                const shiftInfo = appData.shifts[shiftCode.toUpperCase()];
                 return {
                     ...user,
                     shiftCode: shiftCode,
-                    shiftMasuk: appData.shifts[shiftCode.toUpperCase()].jamMasuk
+                    shiftMasuk: shiftInfo.jamMasuk
                 };
             });
         }
 
+        // Generate jadwal baru berdasarkan data master
         function generateSchedule(isManualTrigger = false) {
             closeAlert();
             const bulan = parseInt(document.getElementById('selectBulan').value, 10);
             const tahun = parseInt(document.getElementById('inputTahun').value, 10);
             const filterHari = document.getElementById('selectHariApel').value;
-
-            if (!tahun || tahun < 2000) {
-                showAlert('warning', 'Silakan masukkan tahun yang valid.');
-                return;
-            }
 
             const jadwalBulanIni = appData.jadwal.filter(j => j.bulan === bulan && j.tahun === tahun);
             const jadwalMap = {};
