@@ -380,7 +380,7 @@
                         </button>
                     </div>
                     <p class="text-[11px] text-emerald-700 mt-1.5 flex items-center gap-1" id="webAppUrlStatusText">
-                        <i class="fa-solid fa-circle-info"></i> URL akan otomatis disinkronkan dan disimpan ke Sheet <strong>Config</strong> di Spreadsheet Penyimpanan.
+                        <i class="fa-solid fa-circle-info"></i> URL akan otomatis disinkronkan dan disimpan ke Sheet <strong>links</strong> di Spreadsheet Penyimpanan.
                     </p>
                 </div>
 
@@ -395,26 +395,26 @@
   var ss = SpreadsheetApp.openById('1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00');
   var payload = JSON.parse(e.postData.contents);
 
-  // 1. Jika permintaan untuk menyimpan URL Web App ke sheet 'Config'
-  if (payload.action === 'save_config') {
-    var configSheet = ss.getSheetByName('Config');
-    if (!configSheet) {
-      configSheet = ss.insertSheet('Config');
-      configSheet.appendRow(['Kunci', 'Nilai']);
+  // 1. Jika permintaan untuk menyimpan URL Web App ke sheet 'links'
+  if (payload.action === 'save_link') {
+    var linkSheet = ss.getSheetByName('links');
+    if (!linkSheet) {
+      linkSheet = ss.insertSheet('links');
+      linkSheet.appendRow(['Nama', 'URL']);
     }
-    var cfgData = configSheet.getDataRange().getValues();
+    var linkData = linkSheet.getDataRange().getValues();
     var found = false;
-    for (var c = 1; c < cfgData.length; c++) {
-      if (String(cfgData[c][0]).trim() === 'WEB_APP_URL') {
-        configSheet.getRange(c + 1, 2).setValue(payload.webAppUrl);
+    for (var c = 1; c < linkData.length; c++) {
+      if (String(linkData[c][0]).trim() === 'WEB_APP_URL') {
+        linkSheet.getRange(c + 1, 2).setValue(payload.webAppUrl);
         found = true;
         break;
       }
     }
     if (!found) {
-      configSheet.appendRow(['WEB_APP_URL', payload.webAppUrl]);
+      linkSheet.appendRow(['WEB_APP_URL', payload.webAppUrl]);
     }
-    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'URL Web App tersimpan di Sheet Config' }))
+    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: 'URL Web App tersimpan di Sheet links' }))
       .setMimeType(ContentService.MimeType.JSON);
   }
 
@@ -597,24 +597,24 @@
                 } catch (e) {
                     console.warn('Sheet "Jadwal Apel" di Spreadsheet Penyimpanan belum ditemukan atau kosong:', e.message);
                 }
-
-                // Ambil sheet 'Config' dari STORAGE_SPREADSHEET_ID untuk membaca URL Web App tersimpan
+                // Ambil sheet 'links' dari STORAGE_SPREADSHEET_ID untuk membaca URL Web App tersimpan
                 try {
-                    const configTable = await fetchSheetData('Config', STORAGE_SPREADSHEET_ID);
-                    if (configTable && configTable.rows) {
-                        configTable.rows.forEach(row => {
+                    const linksTable = await fetchSheetData('links', STORAGE_SPREADSHEET_ID);
+                    if (linksTable && linksTable.rows) {
+                        linksTable.rows.forEach(row => {
                             const k = getCellValue(row.c[0]).toUpperCase();
                             const v = getCellValue(row.c[1]);
-                            if (k === 'WEB_APP_URL' && v) {
-                                appData.webAppUrl = v;
-                                localStorage.setItem('apel_webapp_url', v);
-                                document.getElementById('inputWebAppUrl').value = v;
-                                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>Config</strong>.';
+                            if ((k === 'WEB_APP_URL' || v.includes('script.google.com')) && v) {
+                                const validUrl = v.includes('script.google.com') ? v : k;
+                                appData.webAppUrl = validUrl;
+                                localStorage.setItem('apel_webapp_url', validUrl);
+                                document.getElementById('inputWebAppUrl').value = validUrl;
+                                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>links</strong>.';
                             }
                         });
                     }
                 } catch (e) {
-                    console.warn('Sheet "Config" di Spreadsheet Penyimpanan belum ada (akan dibuat otomatis saat URL disimpan):', e.message);
+                    console.warn('Sheet "links" di Spreadsheet Penyimpanan belum ada (akan dibuat otomatis saat URL disimpan):', e.message);
                 }
 
                 // 1. PARSE SETTINGS (Kunci: Jam Apel, Hari Apel)
@@ -927,8 +927,16 @@
             document.getElementById('countPembina').textContent = `${kandidatPembina.length} Pegawai`;
             document.getElementById('countPemimpin').textContent = `${kandidatPemimpin.length} Pegawai`;
 
+            // Jika tidak ditemukan data jadwal shift pada sheet Jadwal untuk bulan dan tahun yang dipilih
             if (jadwalBulanIni.length === 0) {
-                showAlert('warning', `Tidak ditemukan data jadwal shift pada sheet <strong>Jadwal</strong> untuk bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong>.`);
+                appData.generatedSchedule = [];
+                const badge = document.getElementById('scheduleSourceBadge');
+                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-100 text-rose-800 border border-rose-200';
+                badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Jadwal Shift Kosong';
+                
+                showAlert('warning', `Belum ada Jadwal Shift Tersedia pada Shift Absensi untuk bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong>. Hubungi Admin Untuk Membuat Jadwal.`);
+                renderScheduleTable(true);
+                return;
             }
 
             const daysInMonth = new Date(tahun, bulan, 0).getDate();
@@ -1007,7 +1015,7 @@
         // ==========================================
         // RENDER TABEL JADWAL KE UI
         // ==========================================
-        function renderScheduleTable() {
+        function renderScheduleTable(isMissingShiftData = false) {
             const tbody = document.getElementById('scheduleTableBody');
             const bulan = parseInt(document.getElementById('selectBulan').value, 10);
             const tahun = parseInt(document.getElementById('inputTahun').value, 10);
@@ -1021,14 +1029,30 @@
             if (appData.generatedSchedule.length === 0) {
                 btnExport.disabled = true;
                 btnSimpan.disabled = true;
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="5" class="py-10 text-center text-slate-400">
-                            <i class="fa-regular fa-calendar-xmark text-3xl mb-2 block text-slate-300"></i>
-                            Tidak ada jadwal apel yang dapat ditampilkan untuk filter ini.
-                        </td>
-                    </tr>
-                `;
+                if (isMissingShiftData) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="5" class="py-12 px-4 text-center bg-amber-50/40">
+                                <div class="max-w-md mx-auto bg-white border border-amber-200 rounded-2xl p-6 shadow-sm">
+                                    <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+                                        <i class="fa-solid fa-calendar-xmark"></i>
+                                    </div>
+                                    <h3 class="text-base font-bold text-slate-800 mb-1">Belum ada Jadwal Shift Tersedia pada Shift Absensi</h3>
+                                    <p class="text-sm font-medium text-amber-700">Hubungi Admin Untuk Membuat Jadwal</p>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                } else {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="5" class="py-10 text-center text-slate-400">
+                                <i class="fa-regular fa-calendar-xmark text-3xl mb-2 block text-slate-300"></i>
+                                Tidak ada jadwal apel yang dapat ditampilkan untuk filter ini.
+                            </td>
+                        </tr>
+                    `;
+                }
                 return;
             }
 
@@ -1320,11 +1344,43 @@
             document.getElementById('appsScriptModal').classList.add('hidden');
         }
 
-        function saveWebAppUrl() {
+        async function saveWebAppUrl() {
             const url = document.getElementById('inputWebAppUrl').value.trim();
+            if (!url) {
+                showAlert('warning', 'Masukkan URL Web App Google Apps Script terlebih dahulu.');
+                return;
+            }
+
+            const btnSave = document.getElementById('btnSaveWebAppUrl');
+            const saveIcon = document.getElementById('saveUrlIcon');
+            btnSave.disabled = true;
+            saveIcon.className = 'fa-solid fa-spinner fa-spin';
+
+            appData.webAppUrl = url;
             localStorage.setItem('apel_webapp_url', url);
-            showAlert('success', 'URL Web App Google Apps Script berhasil disimpan di browser.');
-            closeAppsScriptGuide();
+
+            try {
+                // Kirim URL Web App ke Spreadsheet ID penyimpanan (sheet 'links')
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'save_link',
+                        webAppUrl: url
+                    })
+                });
+
+                document.getElementById('webAppUrlStatusText').innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i> Terhubung dengan URL Web App yang tersimpan di Sheet <strong>links</strong>.';
+                showAlert('success', 'URL Web App Google Apps Script berhasil disimpan ke Spreadsheet Penyimpanan (Sheet: <strong>links</strong>) dan siap digunakan di semua perangkat.');
+                closeAppsScriptGuide();
+            } catch (err) {
+                console.error(err);
+                showAlert('warning', 'URL tersimpan di browser lokal, namun gagal menyinkronkan ke sheet <strong>links</strong>. Pastikan kode Apps Script terbaru sudah di-deploy.');
+            } finally {
+                btnSave.disabled = false;
+                saveIcon.className = 'fa-solid fa-cloud-arrow-up';
+            }
         }
 
         function copyScriptCode() {
@@ -1341,7 +1397,7 @@
         async function saveScheduleToSheet() {
             if (appData.generatedSchedule.length === 0) return;
 
-            const webAppUrl = localStorage.getItem('apel_webapp_url');
+            const webAppUrl = appData.webAppUrl || localStorage.getItem('apel_webapp_url');
             if (!webAppUrl) {
                 openAppsScriptGuide();
                 showAlert('warning', 'Silakan masukkan <strong>URL Web App Google Apps Script</strong> terlebih dahulu agar data dapat ditulis ke sheet <em>Jadwal Apel</em>.');
