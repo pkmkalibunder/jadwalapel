@@ -144,11 +144,14 @@
         </div>
 
         <!-- Tabs Navigation -->
-        <div class="flex border-b border-slate-200 gap-4">
-            <button onclick="switchTab('jadwal')" id="tabBtnJadwal" class="pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition">
-                <i class="fa-solid fa-table-list mr-1.5"></i>Hasil Jadwal Apel
+        <div class="flex border-b border-slate-200 gap-4 overflow-x-auto">
+            <button onclick="switchTab('jadwal')" id="tabBtnJadwal" class="pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition whitespace-nowrap">
+                <i class="fa-solid fa-table-list mr-1.5"></i>Editor Jadwal Apel
             </button>
-            <button onclick="switchTab('referensi')" id="tabBtnReferensi" class="pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition">
+            <button onclick="switchTab('tersimpan')" id="tabBtnTersimpan" class="pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition whitespace-nowrap">
+                <i class="fa-solid fa-folder-open mr-1.5"></i>Jadwal Tersimpan <span id="savedArchiveCountBadge" class="ml-1 text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">0</span>
+            </button>
+            <button onclick="switchTab('referensi')" id="tabBtnReferensi" class="pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition whitespace-nowrap">
                 <i class="fa-solid fa-database mr-1.5"></i>Referensi Data (Users &amp; Shifts)
             </button>
         </div>
@@ -186,23 +189,76 @@
             </div>
         </div>
 
-        <!-- TAB 2: REFERENSI DATA SPREADSHEET -->
+        <!-- TAB 2: JADWAL TERSIMPAN (ARSIP) -->
+        <div id="tabContentTersimpan" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                            <i class="fa-solid fa-box-archive text-blue-600"></i> Arsip Jadwal Apel Tersimpan
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Data dibaca dari Spreadsheet Penyimpanan ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00</code> (Sheet: <strong>Jadwal Apel</strong>)
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                        <select id="selectArsipPeriode" onchange="renderSavedArchiveTable()" class="flex-grow md:flex-grow-0 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-medium focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">-- Pilih Periode Tersimpan --</option>
+                        </select>
+                        <button onclick="loadArchiveToEditor()" id="btnLoadArchiveToEditor" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-pen-to-square"></i> Buka di Editor
+                        </button>
+                        <button onclick="openExportModal('archive')" id="btnExportArchive" disabled class="bg-slate-800 hover:bg-slate-900 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-export"></i> Export Arsip
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 border-b border-slate-200 bg-slate-50/70 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-800 text-sm" id="archiveTableTitle">Detail Jadwal Tersimpan</h3>
+                    <span id="archiveStatusBadge" class="text-xs font-semibold bg-blue-100 text-blue-800 px-3 py-1 rounded-full">0 Hari</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                                <th class="py-3 px-4 font-semibold w-14 text-center">No</th>
+                                <th class="py-3 px-4 font-semibold w-48">Hari / Tanggal</th>
+                                <th class="py-3 px-4 font-semibold">Pembina Apel</th>
+                                <th class="py-3 px-4 font-semibold">Pemimpin Apel</th>
+                                <th class="py-3 px-4 font-semibold w-36 text-center">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="savedArchiveTableBody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="5" class="py-10 text-center text-slate-400">
+                                    Belum ada data jadwal tersimpan yang dipilih.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: REFERENSI DATA SPREADSHEET -->
         <div id="tabContentReferensi" class="hidden space-y-6">
             <!-- Tabel Shifts -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="p-4 border-b border-slate-200 bg-slate-50">
-                    <h3 class="font-bold text-slate-800 text-sm">Acuan Jam Shift (Sheet: Shifts)</h3>
-                    <p class="text-xs text-slate-500">Hanya shift dengan <strong>Jam Masuk &lt; Jam Apel (<span id="refJamApel">-</span>)</strong> yang memenuhi syarat bertugas.</p>
+                <div class="p-4 border-b border-slate-200 bg-slate-50/70 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-800 text-sm">Data Master Shifts (Acuan Jam Apel: <span id="refJamApel" class="text-emerald-700">07:30</span>)</h3>
                 </div>
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
                         <thead>
-                            <tr class="bg-slate-100 text-slate-600 uppercase border-b border-slate-200">
-                                <th class="py-2.5 px-4">Kode</th>
-                                <th class="py-2.5 px-4">Jam Masuk</th>
-                                <th class="py-2.5 px-4">Jam Pulang</th>
-                                <th class="py-2.5 px-4">Keterangan</th>
-                                <th class="py-2.5 px-4 text-center">Status Syarat Apel</th>
+                            <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <th class="py-3 px-4">Kode Shift</th>
+                                <th class="py-3 px-4">Jam Masuk</th>
+                                <th class="py-3 px-4">Jam Pulang</th>
+                                <th class="py-3 px-4">Keterangan</th>
+                                <th class="py-3 px-4 text-center">Status Apel</th>
                             </tr>
                         </thead>
                         <tbody id="refShiftsBody" class="divide-y divide-slate-100"></tbody>
@@ -212,18 +268,18 @@
 
             <!-- Tabel Users -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="p-4 border-b border-slate-200 bg-slate-50">
-                    <h3 class="font-bold text-slate-800 text-sm">Daftar Pegawai &amp; Pembagian Tugas (Sheet: Users)</h3>
+                <div class="p-4 border-b border-slate-200 bg-slate-50/70">
+                    <h3 class="font-bold text-slate-800 text-sm">Data Pegawai &amp; Tugas Apel (Sheet: Users)</h3>
                 </div>
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
                         <thead>
-                            <tr class="bg-slate-100 text-slate-600 uppercase border-b border-slate-200">
-                                <th class="py-2.5 px-4">NIP</th>
-                                <th class="py-2.5 px-4">Nama</th>
-                                <th class="py-2.5 px-4">Unit</th>
-                                <th class="py-2.5 px-4">Role</th>
-                                <th class="py-2.5 px-4">Tugas Apel</th>
+                            <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <th class="py-3 px-4">NIP</th>
+                                <th class="py-3 px-4">Nama Pegawai</th>
+                                <th class="py-3 px-4">Unit</th>
+                                <th class="py-3 px-4">Role</th>
+                                <th class="py-3 px-4">Tugas Apel</th>
                             </tr>
                         </thead>
                         <tbody id="refUsersBody" class="divide-y divide-slate-100"></tbody>
@@ -234,13 +290,13 @@
 
     </main>
 
-    <!-- MODAL PENGATURAN EXPORT & TANDA TANGAN (TTD) -->
+    <!-- MODAL PENGATURAN EXPORT & TANDA TANGAN (PDF & EXCEL) -->
     <div id="exportModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
             <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
                 <h3 class="font-bold text-base flex items-center gap-2">
-                    <i class="fa-solid fa-signature text-emerald-400"></i>
-                    Pengaturan Dokumen &amp; Tanda Tangan
+                    <i class="fa-solid fa-file-signature text-emerald-400"></i>
+                    Pengaturan Export &amp; Tanda Tangan
                 </h3>
                 <button onclick="closeExportModal()" class="text-slate-400 hover:text-white transition">
                     <i class="fa-solid fa-xmark text-lg"></i>
@@ -330,7 +386,7 @@
                         </button>
                     </div>
                     <pre id="appsScriptCodeBlock" class="bg-slate-900 text-emerald-300 p-3 rounded-lg text-[11px] overflow-x-auto font-mono leading-relaxed">function doPost(e) {
-  var ss = SpreadsheetApp.openById('1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg');
+  var ss = SpreadsheetApp.openById('1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00');
   var sheet = ss.getSheetByName('Jadwal Apel');
   if (!sheet) {
     sheet = ss.insertSheet('Jadwal Apel');
@@ -368,7 +424,7 @@
     .setMimeType(ContentService.MimeType.JSON);
 }</pre>
                     <p class="text-[11px] text-slate-500">
-                        *Setelah menempel kode, klik <strong>Terapkan (Deploy) &gt; Deployment Baru &gt; Jenis: Aplikasi Web &gt; Yang memiliki akses: Siapa saja (Anyone)</strong>, lalu salin URL Web App-nya ke kolom di atas.
+                        *Tempel kode di atas pada Apps Script milik Spreadsheet tujuan (<code>1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00</code>), lalu klik <strong>Terapkan (Deploy) &gt; Deployment Baru &gt; Jenis: Aplikasi Web &gt; Yang memiliki akses: Siapa saja (Anyone)</strong>, dan salin URL Web App-nya ke kolom di atas.
                     </p>
                 </div>
             </div>
@@ -380,24 +436,29 @@
 
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-auto">
-        Terintegrasi dengan Google Spreadsheet ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg</code>
+        Master Data ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg</code> | 
+        Penyimpanan Jadwal ID: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00</code>
     </footer>
 
     <script>
         // ==========================================
         // KONFIGURASI & STATE APLIKASI
         // ==========================================
-        const SPREADSHEET_ID = '1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg';
+        const MASTER_SPREADSHEET_ID = '1CLMsyPDi6Vp49M8Mm2JfURD7VkG7qznmkcKcWvL9Ibg';
+        const STORAGE_SPREADSHEET_ID = '1DpASdircqOr5_leIRezIaoWYslZcK3Rt7CVtdYQWH00';
         
+        let exportContext = 'editor'; // 'editor' atau 'archive'
+        let activeArchiveRows = [];   // Data baris arsip yang sedang dilihat di Tab Tersimpan
+
         let appData = {
             users: [],            // { nip, password, nama, role, unit, tugasApel }
             jadwal: [],           // { nip, bulan, tahun, days: { 1: 'P', 2: 'S', ... } }
-            savedJadwalApel: [],  // Data yang sudah tersimpan di sheet 'Jadwal Apel'
+            savedJadwalApel: [],  // Data yang sudah tersimpan di sheet 'Jadwal Apel' (Storage ID)
             shifts: {},           // { 'P': { kode, jamMasuk, jamPulang, keterangan, validApel } }
             jamApel: '07:30',
             jamApelMins: 450,
             hariApelSetting: '',  // Nilai dari Settings kunci 'Hari Apel'
-            generatedSchedule: [] // Array jadwal aktif di tabel
+            generatedSchedule: [] // Array jadwal aktif di tabel editor
         };
 
         const NAMA_BULAN = [
@@ -434,8 +495,8 @@
         // ==========================================
         // PENGAMBILAN DATA GOOGLE SPREADSHEET (GVIZ API)
         // ==========================================
-        async function fetchSheetData(sheetName) {
-            const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+        async function fetchSheetData(sheetName, spreadsheetId = MASTER_SPREADSHEET_ID) {
+            const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
             const response = await fetch(url);
             if (!response.ok) throw new Error(`Gagal memuat sheet ${sheetName}`);
             const text = await response.text();
@@ -488,20 +549,20 @@
             statusDot.className = 'inline-block w-2 h-2 rounded-full bg-amber-300 animate-ping';
 
             try {
-                // Ambil 4 sheet wajib secara paralel
+                // Ambil 4 sheet master dari MASTER_SPREADSHEET_ID secara paralel
                 const [settingsTable, shiftsTable, usersTable, jadwalTable] = await Promise.all([
-                    fetchSheetData('Settings'),
-                    fetchSheetData('Shifts'),
-                    fetchSheetData('Users'),
-                    fetchSheetData('Jadwal')
+                    fetchSheetData('Settings', MASTER_SPREADSHEET_ID),
+                    fetchSheetData('Shifts', MASTER_SPREADSHEET_ID),
+                    fetchSheetData('Users', MASTER_SPREADSHEET_ID),
+                    fetchSheetData('Jadwal', MASTER_SPREADSHEET_ID)
                 ]);
 
-                // Ambil sheet 'Jadwal Apel' (opsional jika belum dibuat di spreadsheet)
+                // Ambil sheet 'Jadwal Apel' dari STORAGE_SPREADSHEET_ID
                 let savedApelTable = null;
                 try {
-                    savedApelTable = await fetchSheetData('Jadwal Apel');
+                    savedApelTable = await fetchSheetData('Jadwal Apel', STORAGE_SPREADSHEET_ID);
                 } catch (e) {
-                    console.warn('Sheet "Jadwal Apel" belum ditemukan atau kosong:', e.message);
+                    console.warn('Sheet "Jadwal Apel" di Spreadsheet Penyimpanan belum ditemukan atau kosong:', e.message);
                 }
 
                 // 1. PARSE SETTINGS (Kunci: Jam Apel & Hari Apel di Kolom A, Nilai di Kolom B)
@@ -630,9 +691,9 @@
                         });
                     });
                 }
-
-                // Update UI & Dropdown TTD
+                // Update UI, Arsip Tersimpan & Dropdown TTD
                 updateReferenceTables();
+                updateSavedArchiveDropdown();
                 populateTTDDropdowns();
                 
                 statusText.textContent = `Terhubung (${appData.users.length} Pegawai dimuat)`;
@@ -730,15 +791,16 @@
                     const pName = savedItem.pembinaNama;
                     const lName = savedItem.pemimpinNama;
                     
-                    if ((!pName || pName === '-' || pName.toLowerCase() === 'libur') && 
-                        (!lName || lName === '-' || lName.toLowerCase() === 'libur')) {
+                    // Aturan: Jika Pembina Apel kosong, maka Pemimpin otomatis kosong dan berstatus Libur
+                    if (!pName || pName === '-' || pName.toLowerCase() === 'libur') {
                         isLibur = true;
+                        selectedPembina = null;
+                        selectedPemimpin = null;
                     } else {
-                        if (pName && pName !== '-' && pName.toLowerCase() !== 'libur') {
-                            selectedPembina = eligiblePembina.find(u => u.nama === pName) || 
-                                              appData.users.find(u => u.nama === pName) || 
-                                              { nip: '', nama: pName, unit: '', shiftCode: '-', shiftMasuk: '-' };
-                        }
+                        selectedPembina = eligiblePembina.find(u => u.nama === pName) || 
+                                          appData.users.find(u => u.nama === pName) || 
+                                          { nip: '', nama: pName, unit: '', shiftCode: '-', shiftMasuk: '-' };
+                        
                         if (lName && lName !== '-' && lName.toLowerCase() !== 'libur') {
                             selectedPemimpin = eligiblePemimpin.find(u => u.nama === lName) || 
                                                appData.users.find(u => u.nama === lName) || 
@@ -846,16 +908,23 @@
                         dutyCount[selectedPembina.nip]++;
                     }
 
-                    const filteredPemimpin = eligiblePemimpin.filter(p => !selectedPembina || p.nip !== selectedPembina.nip);
-                    if (filteredPemimpin.length > 0) {
-                        filteredPemimpin.sort((a, b) => dutyCount[a.nip] - dutyCount[b.nip]);
-                        selectedPemimpin = filteredPemimpin[0];
-                        dutyCount[selectedPemimpin.nip]++;
+                    // Syarat: Hanya tugaskan Pemimpin jika Pembina Apel tersedia (tidak kosong)
+                    if (selectedPembina) {
+                        const filteredPemimpin = eligiblePemimpin.filter(p => p.nip !== selectedPembina.nip);
+                        if (filteredPemimpin.length > 0) {
+                            filteredPemimpin.sort((a, b) => dutyCount[a.nip] - dutyCount[b.nip]);
+                            selectedPemimpin = filteredPemimpin[0];
+                            dutyCount[selectedPemimpin.nip]++;
+                        }
                     }
                 }
 
-                // Jika bukan hari apel ATAU keduanya kosong, maka statusnya Libur
-                const isLibur = !isHariApel || (!selectedPembina && !selectedPemimpin);
+                // Jika bukan hari apel ATAU Pembina Apel kosong, maka Pemimpin kosong & statusnya Libur
+                const isLibur = !isHariApel || !selectedPembina;
+                if (isLibur) {
+                    selectedPembina = null;
+                    selectedPemimpin = null;
+                }
 
                 result.push({
                     tanggal: tgl,
@@ -917,8 +986,13 @@
             tbody.innerHTML = '';
 
             appData.generatedSchedule.forEach((item, idx) => {
-                // Jika keduanya kosong, pastikan status isLibur aktif
-                item.isLibur = (!item.pembina && !item.pemimpin);
+                // Aturan: Jika Pembina Apel kosong, otomatis pemimpin kosong dan berstatus libur
+                if (!item.pembina) {
+                    item.pemimpin = null;
+                    item.isLibur = true;
+                } else {
+                    item.isLibur = false;
+                }
 
                 const isSunday = item.hari === 'Minggu';
                 const rowBg = item.isLibur ? 'bg-rose-50/50' : 'hover:bg-slate-50';
@@ -985,17 +1059,162 @@
 
             if (roleType === 'pembina') {
                 row.pembina = selectedVal ? (row.eligiblePembinaList.find(p => p.nip === selectedVal) || appData.users.find(u => u.nip === selectedVal || u.nama === selectedVal) || null) : null;
+                // Jika Pembina Apel dikosongkan, otomatis pemimpin kosong & status Libur
+                if (!row.pembina) {
+                    row.pemimpin = null;
+                    row.isLibur = true;
+                } else {
+                    row.isLibur = false;
+                }
             } else if (roleType === 'pemimpin') {
                 row.pemimpin = selectedVal ? (row.eligiblePemimpinList.find(p => p.nip === selectedVal) || appData.users.find(u => u.nip === selectedVal || u.nama === selectedVal) || null) : null;
+                if (!row.pembina) {
+                    row.pemimpin = null;
+                    row.isLibur = true;
+                }
             }
             
-            // Jika keduanya dikosongkan, otomatis berisi Libur
-            row.isLibur = (!row.pembina && !row.pemimpin);
             renderScheduleTable();
         }
 
         // ==========================================
-        // RENDER TABEL REFERENSI (TAB 2)
+        // LOGIKA MENU TAB: JADWAL TERSIMPAN (ARSIP)
+        // ==========================================
+        function updateSavedArchiveDropdown() {
+            const selectEl = document.getElementById('selectArsipPeriode');
+            const badgeCount = document.getElementById('savedArchiveCountBadge');
+            
+            // Kumpulkan kombinasi unik Bulan & Tahun dari appData.savedJadwalApel
+            const periodsMap = new Map();
+            appData.savedJadwalApel.forEach(item => {
+                if (item.bulan && item.tahun) {
+                    const key = `${item.tahun}-${String(item.bulan).padStart(2, '0')}`;
+                    if (!periodsMap.has(key)) {
+                        periodsMap.set(key, {
+                            key: key,
+                            bulan: item.bulan,
+                            tahun: item.tahun,
+                            label: `${NAMA_BULAN[item.bulan]} ${item.tahun}`
+                        });
+                    }
+                }
+            });
+
+            const sortedPeriods = Array.from(periodsMap.values()).sort((a, b) => b.key.localeCompare(a.key));
+            badgeCount.textContent = sortedPeriods.length;
+
+            const currentVal = selectEl.value;
+            selectEl.innerHTML = '<option value="">-- Pilih Periode Tersimpan --</option>';
+            sortedPeriods.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.key;
+                opt.textContent = p.label;
+                selectEl.appendChild(opt);
+            });
+
+            if (currentVal && periodsMap.has(currentVal)) {
+                selectEl.value = currentVal;
+            } else if (sortedPeriods.length > 0) {
+                selectEl.value = sortedPeriods[0].key;
+            }
+
+            renderSavedArchiveTable();
+        }
+
+        function renderSavedArchiveTable() {
+            const selectVal = document.getElementById('selectArsipPeriode').value;
+            const tbody = document.getElementById('savedArchiveTableBody');
+            const titleEl = document.getElementById('archiveTableTitle');
+            const statusBadge = document.getElementById('archiveStatusBadge');
+            const btnLoad = document.getElementById('btnLoadArchiveToEditor');
+            const btnExport = document.getElementById('btnExportArchive');
+
+            if (!selectVal) {
+                activeArchiveRows = [];
+                btnLoad.disabled = true;
+                btnExport.disabled = true;
+                titleEl.textContent = 'Detail Jadwal Tersimpan';
+                statusBadge.textContent = '0 Hari';
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-10 text-center text-slate-400">
+                            <i class="fa-regular fa-folder-open text-3xl mb-2 block text-slate-300"></i>
+                            Belum ada data jadwal tersimpan pada spreadsheet penyimpanan.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            const [tahunStr, bulanStr] = selectVal.split('-');
+            const tahun = parseInt(tahunStr, 10);
+            const bulan = parseInt(bulanStr, 10);
+
+            const filtered = appData.savedJadwalApel
+                .filter(item => item.bulan === bulan && item.tahun === tahun)
+                .sort((a, b) => a.tanggal - b.tanggal);
+
+            activeArchiveRows = filtered.map(item => {
+                const isLibur = !item.pembinaNama || item.pembinaNama === '-' || item.pembinaNama.toLowerCase() === 'libur';
+                return {
+                    tanggal: item.tanggal,
+                    bulan: item.bulan,
+                    bulanNama: NAMA_BULAN[item.bulan] || '',
+                    tahun: item.tahun,
+                    hari: item.hari,
+                    isLibur: isLibur,
+                    pembina: isLibur ? null : { nama: item.pembinaNama },
+                    pemimpin: (isLibur || !item.pemimpinNama || item.pemimpinNama === '-') ? null : { nama: item.pemimpinNama }
+                };
+            });
+
+            const activeApelDays = activeArchiveRows.filter(r => !r.isLibur).length;
+            titleEl.textContent = `Arsip Jadwal Apel - ${NAMA_BULAN[bulan]} ${tahun}`;
+            statusBadge.textContent = `${activeApelDays} Hari Apel / ${activeArchiveRows.length} Hari`;
+            btnLoad.disabled = activeArchiveRows.length === 0;
+            btnExport.disabled = activeArchiveRows.length === 0;
+
+            tbody.innerHTML = '';
+            activeArchiveRows.forEach((item, idx) => {
+                const rowBg = item.isLibur ? 'bg-rose-50/50' : 'hover:bg-slate-50';
+                const statusHtml = item.isLibur
+                    ? `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-mug-hot"></i> Libur</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-circle-check"></i> Apel</span>`;
+
+                tbody.innerHTML += `
+                    <tr class="${rowBg} transition">
+                        <td class="py-3 px-4 text-center font-medium text-slate-500">${idx + 1}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold ${item.isLibur ? 'text-rose-700' : 'text-slate-800'}">${item.tanggal} ${item.bulanNama} ${item.tahun}</div>
+                            <div class="text-xs ${item.isLibur ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${item.hari}</div>
+                        </td>
+                        <td class="py-3 px-4 font-medium ${item.isLibur ? 'text-slate-400 italic' : 'text-slate-800'}">
+                            ${item.isLibur ? '-' : (item.pembina ? item.pembina.nama : '-')}
+                        </td>
+                        <td class="py-3 px-4 font-medium ${item.isLibur ? 'text-slate-400 italic' : 'text-slate-800'}">
+                            ${item.isLibur ? '-' : (item.pemimpin ? item.pemimpin.nama : '-')}
+                        </td>
+                        <td class="py-3 px-4 text-center">${statusHtml}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function loadArchiveToEditor() {
+            const selectVal = document.getElementById('selectArsipPeriode').value;
+            if (!selectVal) return;
+
+            const [tahunStr, bulanStr] = selectVal.split('-');
+            document.getElementById('inputTahun').value = parseInt(tahunStr, 10);
+            document.getElementById('selectBulan').value = parseInt(bulanStr, 10);
+
+            loadOrGenerateSchedule();
+            switchTab('jadwal');
+            showAlert('info', `Arsip jadwal <strong>${NAMA_BULAN[parseInt(bulanStr, 10)]} ${tahunStr}</strong> telah dimuat ke Editor.`);
+        }
+
+        // ==========================================
+        // RENDER TABEL REFERENSI (TAB 3)
         // ==========================================
         function updateReferenceTables() {
             const shiftsBody = document.getElementById('refShiftsBody');
@@ -1087,7 +1306,7 @@
             saveIcon.className = 'fa-solid fa-spinner fa-spin';
 
             const payloadData = appData.generatedSchedule.map(item => {
-                const isLibur = (!item.pembina && !item.pemimpin);
+                const isLibur = !item.pembina;
                 return {
                     bulan: item.bulan,
                     tahun: item.tahun,
@@ -1111,7 +1330,7 @@
                     })
                 });
 
-                // Perbarui cache lokal agar langsung terbaca sebagai data tersimpan
+                // Perbarui cache lokal & dropdown arsip tersimpan
                 appData.savedJadwalApel = appData.savedJadwalApel.filter(s => !(s.bulan === bulan && s.tahun === tahun));
                 payloadData.forEach(p => {
                     appData.savedJadwalApel.push({
@@ -1124,12 +1343,13 @@
                         keterangan: p.keterangan
                     });
                 });
+                updateSavedArchiveDropdown();
 
                 const badge = document.getElementById('scheduleSourceBadge');
                 badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-100 text-blue-800 border border-blue-200';
                 badge.innerHTML = '<i class="fa-solid fa-database mr-1"></i> Sumber: Tersimpan di Sheet "Jadwal Apel"';
 
-                showAlert('success', `Jadwal bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong> berhasil dikirim dan disimpan ke sheet <strong>Jadwal Apel</strong>!`);
+                showAlert('success', `Jadwal bulan <strong>${NAMA_BULAN[bulan]} ${tahun}</strong> berhasil dikirim dan disimpan ke Spreadsheet Penyimpanan (Sheet: <strong>Jadwal Apel</strong>)!`);
             } catch (err) {
                 console.error(err);
                 showAlert('error', `Gagal menyimpan data: ${err.message}`);
@@ -1163,19 +1383,24 @@
                 const opt2 = document.createElement('option');
                 opt2.value = u.nip;
                 opt2.textContent = optText;
-                if (u.role.toLowerCase().includes('kepegawaian') || u.unit.toLowerCase().includes('kepegawaian') || u.unit.toLowerCase().includes('tu')) {
+                if (u.role.toLowerCase().includes('kepegawaian') || u.unit.toLowerCase().includes('kepegawaian') || u.role.toLowerCase().includes('tu')) {
                     opt2.selected = true;
                 }
                 selKepeg.appendChild(opt2);
             });
         }
 
-        function openExportModal() {
+        function openExportModal(context = 'editor') {
+            exportContext = context;
             document.getElementById('exportModal').classList.remove('hidden');
         }
 
         function closeExportModal() {
             document.getElementById('exportModal').classList.add('hidden');
+        }
+
+        function getActiveScheduleForExport() {
+            return exportContext === 'archive' ? activeArchiveRows : appData.generatedSchedule;
         }
 
         function getExportSignatureData() {
@@ -1189,8 +1414,13 @@
             const userKepala = appData.users.find(u => u.nip === nipKepala) || { nama: '________________________', nip: '____________________' };
             const userKepeg = appData.users.find(u => u.nip === nipKepeg) || { nama: '________________________', nip: '____________________' };
 
-            const bulan = parseInt(document.getElementById('selectBulan').value, 10);
-            const tahun = parseInt(document.getElementById('inputTahun').value, 10);
+            const rows = getActiveScheduleForExport();
+            let bulan = parseInt(document.getElementById('selectBulan').value, 10);
+            let tahun = parseInt(document.getElementById('inputTahun').value, 10);
+            if (rows.length > 0) {
+                bulan = rows[0].bulan;
+                tahun = rows[0].tahun;
+            }
 
             return {
                 instansi,
@@ -1198,7 +1428,8 @@
                 kepala: userKepala,
                 kepegawaian: userKepeg,
                 periodeText: `${NAMA_BULAN[bulan].toUpperCase()} ${tahun}`,
-                fileSuffix: `${NAMA_BULAN[bulan]}_${tahun}`
+                fileSuffix: `${NAMA_BULAN[bulan]}_${tahun}`,
+                rows: rows
             };
         }
 
@@ -1214,8 +1445,8 @@
                 ['No', 'Hari', 'Tanggal', 'Bulan', 'Tahun', 'Pembina Apel', 'Pemimpin Apel', 'Keterangan']
             ];
 
-            appData.generatedSchedule.forEach((item, index) => {
-                const isLibur = (!item.pembina && !item.pemimpin);
+            meta.rows.forEach((item, index) => {
+                const isLibur = !item.pembina;
                 wsData.push([
                     index + 1,
                     item.hari,
@@ -1283,8 +1514,8 @@
 
             // Persiapan Data Tabel (Tanpa NIP untuk Pembina & Pemimpin)
             const tableHeaders = [['No', 'Hari', 'Tanggal', 'Pembina Apel', 'Pemimpin Apel', 'Keterangan']];
-            const tableBody = appData.generatedSchedule.map((item, idx) => {
-                const isLibur = (!item.pembina && !item.pemimpin);
+            const tableBody = meta.rows.map((item, idx) => {
+                const isLibur = !item.pembina;
                 return [
                     idx + 1,
                     item.hari,
@@ -1387,22 +1618,21 @@
         // HELPER UI (TABS & ALERTS)
         // ==========================================
         function switchTab(tabName) {
-            const btnJadwal = document.getElementById('tabBtnJadwal');
-            const btnRef = document.getElementById('tabBtnReferensi');
-            const contentJadwal = document.getElementById('tabContentJadwal');
-            const contentRef = document.getElementById('tabContentReferensi');
+            const tabs = {
+                jadwal: { btn: document.getElementById('tabBtnJadwal'), content: document.getElementById('tabContentJadwal') },
+                tersimpan: { btn: document.getElementById('tabBtnTersimpan'), content: document.getElementById('tabContentTersimpan') },
+                referensi: { btn: document.getElementById('tabBtnReferensi'), content: document.getElementById('tabContentReferensi') }
+            };
 
-            if (tabName === 'jadwal') {
-                btnJadwal.className = 'pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition';
-                btnRef.className = 'pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
-                contentJadwal.classList.remove('hidden');
-                contentRef.classList.add('hidden');
-            } else {
-                btnRef.className = 'pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition';
-                btnJadwal.className = 'pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
-                contentRef.classList.remove('hidden');
-                contentJadwal.classList.add('hidden');
-            }
+            Object.keys(tabs).forEach(key => {
+                if (key === tabName) {
+                    tabs[key].btn.className = 'pb-3 px-2 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition whitespace-nowrap';
+                    tabs[key].content.classList.remove('hidden');
+                } else {
+                    tabs[key].btn.className = 'pb-3 px-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition whitespace-nowrap';
+                    tabs[key].content.classList.add('hidden');
+                }
+            });
         }
 
         function showAlert(type, htmlMsg) {
