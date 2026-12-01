@@ -942,8 +942,74 @@
             const daysInMonth = new Date(tahun, bulan, 0).getDate();
             const result = [];
 
-            const dutyCount = {};
-            appData.users.forEach(u => dutyCount[u.nip] = 0);
+            // =========================================================================
+            // ALGORITMA PEMERATAAN LINTAS BULAN & PENGACAKAN ANTI-ABJAD
+            // 1. Hitung riwayat tugas dari arsip 'Jadwal Apel' tersimpan (bulan-bulan lain)
+            //    agar pegawai yang belum kebagian bulan lalu diprioritaskan bulan ini.
+            // =========================================================================
+            const historicalDutyCount = {};
+            const currentMonthDutyCount = {};
+            const lastAssignedDay = {};
+            const randomSeedWeight = {};
+
+            appData.users.forEach(u => {
+                historicalDutyCount[u.nip] = 0;
+                currentMonthDutyCount[u.nip] = 0;
+                lastAssignedDay[u.nip] = -10;
+                // Bobot acak unik per pegawai agar tidak pernah urut abjad
+                randomSeedWeight[u.nip] = Math.random();
+            });
+
+            // Hitung frekuensi bertugas dari sheet 'Jadwal Apel' tersimpan (kecuali periode yang sedang di-generate)
+            appData.savedJadwalApel.forEach(saved => {
+                if (saved.bulan === bulan && saved.tahun === tahun) return;
+                if (saved.pembinaNama && saved.pembinaNama !== '-' && saved.pembinaNama.toLowerCase() !== 'libur') {
+                    const uPembina = appData.users.find(u => u.nama.trim().toLowerCase() === saved.pembinaNama.trim().toLowerCase());
+                    if (uPembina) historicalDutyCount[uPembina.nip]++;
+                }
+                if (saved.pemimpinNama && saved.pemimpinNama !== '-' && saved.pemimpinNama.toLowerCase() !== 'libur') {
+                    const uPemimpin = appData.users.find(u => u.nama.trim().toLowerCase() === saved.pemimpinNama.trim().toLowerCase());
+                    if (uPemimpin) historicalDutyCount[uPemimpin.nip]++;
+                }
+            });
+
+            // Fungsi pengacak array (Fisher-Yates Shuffle)
+            function shuffleArray(arr) {
+                const copy = [...arr];
+                for (let i = copy.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [copy[i], copy[j]] = [copy[j], copy[i]];
+                }
+                return copy;
+            }
+
+            // Fungsi pemilih kandidat terbaik:
+            // Prioritas 1: Jumlah tugas bulan ini paling sedikit (agar semua kebagian dulu)
+            // Prioritas 2: Jumlah tugas historis (bulan-bulan sebelumnya) paling sedikit (rekomendasi yang belum kebagian)
+            // Prioritas 3: Hindari bertugas di hari berurutan jika ada pilihan lain
+            // Prioritas 4: Acak murni (bukan abjad!)
+            function pickBestCandidate(candidates, currentDay) {
+                if (!candidates || candidates.length === 0) return null;
+                const shuffled = shuffleArray(candidates);
+                shuffled.sort((a, b) => {
+                    // 1. Pemerataan dalam bulan berjalan
+                    const curDiff = currentMonthDutyCount[a.nip] - currentMonthDutyCount[b.nip];
+                    if (curDiff !== 0) return curDiff;
+
+                    // 2. Pemerataan lintas bulan (yang belum kebagian bulan lalu naik ke atas)
+                    const histDiff = historicalDutyCount[a.nip] - historicalDutyCount[b.nip];
+                    if (histDiff !== 0) return histDiff;
+
+                    // 3. Hindari jarak hari terlalu berdekatan (minimal selisih 2 hari jika memungkinkan)
+                    const aTooClose = (currentDay - lastAssignedDay[a.nip]) <= 2 ? 1 : 0;
+                    const bTooClose = (currentDay - lastAssignedDay[b.nip]) <= 2 ? 1 : 0;
+                    if (aTooClose !== bTooClose) return aTooClose - bTooClose;
+
+                    // 4. Acak dinamis (menggantikan urutan abjad)
+                    return (Math.random() - 0.5) + (randomSeedWeight[a.nip] - randomSeedWeight[b.nip]) * 0.2;
+                });
+                return shuffled[0];
+            }
 
             for (let tgl = 1; tgl <= daysInMonth; tgl++) {
                 const dateObj = new Date(tahun, bulan - 1, tgl);
@@ -962,18 +1028,22 @@
                 // Hanya tugaskan jika merupakan Hari Pelaksanaan Apel
                 if (isHariApel) {
                     if (eligiblePembina.length > 0) {
-                        eligiblePembina.sort((a, b) => dutyCount[a.nip] - dutyCount[b.nip]);
-                        selectedPembina = eligiblePembina[0];
-                        dutyCount[selectedPembina.nip]++;
+                        selectedPembina = pickBestCandidate(eligiblePembina, tgl);
+                        if (selectedPembina) {
+                            currentMonthDutyCount[selectedPembina.nip]++;
+                            lastAssignedDay[selectedPembina.nip] = tgl;
+                        }
                     }
 
                     // Syarat: Hanya tugaskan Pemimpin jika Pembina Apel tersedia (tidak kosong)
                     if (selectedPembina) {
                         const filteredPemimpin = eligiblePemimpin.filter(p => p.nip !== selectedPembina.nip);
                         if (filteredPemimpin.length > 0) {
-                            filteredPemimpin.sort((a, b) => dutyCount[a.nip] - dutyCount[b.nip]);
-                            selectedPemimpin = filteredPemimpin[0];
-                            dutyCount[selectedPemimpin.nip]++;
+                            selectedPemimpin = pickBestCandidate(filteredPemimpin, tgl);
+                            if (selectedPemimpin) {
+                                currentMonthDutyCount[selectedPemimpin.nip]++;
+                                lastAssignedDay[selectedPemimpin.nip] = tgl;
+                            }
                         }
                     }
                 }
@@ -1001,13 +1071,23 @@
                 });
             }
 
+            // Cek siapa saja pegawai terdaftar yang belum kebagian jadwal bulan ini (misal karena shift tidak cocok / hari libur)
+            // untuk direkomendasikan pada bulan berikutnya
+            const unscheduledPembina = kandidatPembina.filter(u => currentMonthDutyCount[u.nip] === 0).map(u => u.nama);
+            const unscheduledPemimpin = kandidatPemimpin.filter(u => currentMonthDutyCount[u.nip] === 0).map(u => u.nama);
+
             appData.generatedSchedule = result;
             const badge = document.getElementById('scheduleSourceBadge');
             badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200';
-            badge.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Sumber: Generate Otomatis (Belum Disimpan)';
+            badge.innerHTML = '<i class="fa-solid fa-shuffle mr-1"></i> Sumber: Acak Merata Lintas Bulan (Belum Disimpan)';
             
-            if (isManualTrigger) {
-                showAlert('success', 'Jadwal baru berhasil dibuat otomatis. Klik tombol <strong>Simpan</strong> untuk menyimpan ke sheet <em>Jadwal Apel</em>.');
+            if (isManualTrigger || unscheduledPembina.length > 0 || unscheduledPemimpin.length > 0) {
+                let infoText = 'Jadwal acak merata berhasil dibuat.';
+                if (unscheduledPembina.length > 0 || unscheduledPemimpin.length > 0) {
+                    const sisaList = [...unscheduledPembina, ...unscheduledPemimpin];
+                    infoText += ` <strong>Rekomendasi prioritas bulan depan</strong> (belum terjadwal bulan ini): <em>${sisaList.join(', ')}</em>.`;
+                }
+                showAlert('success', infoText);
             }
             renderScheduleTable();
         }
